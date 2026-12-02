@@ -56,6 +56,8 @@ const overlapsAcross = (a: AxisBox, b: AxisBox, axis: Axis) =>
  * they move the whole difference, in between they keep their relative place.
  * Parts that can (boards along the axis, sheets) change length; each of their
  * ends follows a moving part it butts against, or else the same rule.
+ * Fixed parts that touch move together as one block; if such a block reaches
+ * from end to end, nothing can stretch and the parts are returned unchanged.
  */
 export function stretchParts(parts: Part[], axis: Axis, size: number): Part[] {
   const box = unionBox(parts)
@@ -70,37 +72,38 @@ export function stretchParts(parts: Part[], axis: Axis, size: number): Part[] {
 
   const boxes = new Map(parts.map((p) => [p.id, boxOf(p)]))
   const fixed = parts.filter((p) => !freeSizeAlong(p, axis))
+  // Parts that can't change size and touch each other (side by side, stacked,
+  // a leg tucked in behind an end rail) move together as one block, so they
+  // never come apart (owner report 2026-12-02: a group stretched from 200 to
+  // 2000 mm fell apart)
+  const touch = (a: AxisBox, b: AxisBox) => ([0, 1, 2] as Axis[]).every((i) => Math.min(a.max[i], b.max[i]) - Math.max(a.min[i], b.min[i]) > -TOL)
+  const blockOf = new Map<string, number>()
+  const blocks: Part[][] = []
+  for (const p of fixed) {
+    if (blockOf.has(p.id)) continue
+    const block: Part[] = [p]
+    blockOf.set(p.id, blocks.length)
+    for (let i = 0; i < block.length; i++)
+      for (const q of fixed)
+        if (!blockOf.has(q.id) && touch(boxes.get(block[i].id)!, boxes.get(q.id)!)) {
+          blockOf.set(q.id, blocks.length)
+          block.push(q)
+        }
+    blocks.push(block)
+  }
   const shifts = new Map<string, number>()
-  // 1. Parts at the near or far end are anchored there
-  for (const p of fixed) {
-    const b = boxes.get(p.id)!
-    if (Math.abs(b.min[axis] - m) < TOL) shifts.set(p.id, 0)
-    else if (Math.abs(b.max[axis] - M) < TOL) shifts.set(p.id, delta)
-  }
-  // 2. A part butting against an anchored one follows it (a leg tucked inside a
-  //    corner, behind an end rail), spreading outward from both ends at once
-  let frontier = fixed.filter((p) => shifts.has(p.id))
-  while (frontier.length) {
-    const next: Part[] = []
-    for (const p of fixed) {
-      if (shifts.has(p.id)) continue
-      const b = boxes.get(p.id)!
-      const by = frontier.find((q) => {
-        const c = boxes.get(q.id)!
-        const butts = Math.abs(c.max[axis] - b.min[axis]) < TOL || Math.abs(b.max[axis] - c.min[axis]) < TOL
-        return butts && overlapsAcross(b, c, axis)
-      })
-      if (by) next.push(p)
-      if (by) shifts.set(p.id, shifts.get(by.id)!)
-    }
-    frontier = next
-  }
-  // 3. The rest keep their relative place
-  for (const p of fixed) {
-    if (shifts.has(p.id)) continue
-    const b = boxes.get(p.id)!
-    const c = (b.min[axis] + b.max[axis]) / 2
-    shifts.set(p.id, scale(c) - c)
+  for (const block of blocks) {
+    const bs = block.map((p) => boxes.get(p.id)!)
+    const lo = Math.min(...bs.map((b) => b.min[axis]))
+    const hi = Math.max(...bs.map((b) => b.max[axis]))
+    const atNear = Math.abs(lo - m) < TOL
+    const atFar = Math.abs(hi - M) < TOL
+    // A block from end to end can't get longer or shorter without coming apart
+    if (atNear && atFar) return parts
+    // At the near or far end it's anchored there; in between it keeps its relative place
+    const c = (lo + hi) / 2
+    const shift = atNear ? 0 : atFar ? delta : scale(c) - c
+    for (const p of block) shifts.set(p.id, shift)
   }
   /** How far an end at x of the stretchable part with box b moves */
   const endShift = (b: AxisBox, x: number) => {

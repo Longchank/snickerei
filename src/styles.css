@@ -3491,3 +3491,35 @@ button.cut-main:hover:not(:disabled) {
   margin-top: 12px;
   padding: 10px 0 0;
 }
+
+/* A short message over the 3D view (store `notice`) */
+.view-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 25;
+  width: min(92%, 420px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: rgba(31, 41, 55, 0.92);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.view-notice span {
+  flex: 1;
+  min-width: 0;
+}
+.view-notice .bar-close {
+  color: #fff;
+  background: transparent;
+  border-color: transparent;
+}
+.app.mobile .view-notice {
+  top: calc(130px + env(safe-area-inset-top));
+  bottom: auto;
+}

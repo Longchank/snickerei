@@ -2296,6 +2296,26 @@ function SnapChip({ choice, onCycle }: { choice: SnapChoice; onCycle: () => void
   )
 }
 
+/** A short message over the view; goes away by itself after a while, or with ✕ */
+function Notice() {
+  const notice = useStore((s) => s.notice)
+  const setNotice = useStore((s) => s.setNotice)
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(null), 6000)
+    return () => clearTimeout(t)
+  }, [notice, setNotice])
+  if (!notice) return null
+  return (
+    <div className="view-notice" role="status">
+      <span>{notice}</span>
+      <button className="bar-close" aria-label="Stäng" onClick={() => setNotice(null)}>
+        <Ic i={L.close} />
+      </button>
+    </div>
+  )
+}
+
 export function Viewport({
   capturing = false,
   immersive = false,
@@ -2343,6 +2363,7 @@ export function Viewport({
       <DimsToggle />
       <ViewTools />
     </div>
+    <Notice />
     {activeStep && <StepBar steps={steps} />}
     {placeProfile && <PlaceBanner profileId={placeProfile} />}
     {moveMode && count > 0 && <MoveBar />}

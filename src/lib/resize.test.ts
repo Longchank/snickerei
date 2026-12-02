@@ -82,3 +82,26 @@ describe('stretchParts keeps tucked-in parts with their corner', () => {
     expect(byId.get('endR')!.max[0]).toBe(1500)
   })
 })
+
+describe('stretchParts keeps parts that touch together (owner report 2026-12-02)', () => {
+  // A rail along x with two crosspieces (70 wide along x) touching each other in the middle, and a block on top of them
+  const longRail = at('rail', 'konstruktion-45x70', 1000, [0, 0, 0], [0, 0, 0])
+  const crossA = at('a', 'konstruktion-45x70', 300, [0, 1, 0], [400, 70, -100])
+  const crossB = at('b', 'konstruktion-45x70', 300, [0, 1, 0], [470, 70, -100])
+  const block = at('c', 'konstruktion-45x70', 100, [0, 1, 0], [420, 115, -50])
+
+  it('parts in the middle that touch move as one, so they still touch', () => {
+    const out = stretchParts([longRail, crossA, crossB, block], 0, 2000)
+    const get = (id: string) => box(out.find((p) => p.id === id)!)
+    expect(get('rail').max[0] - get('rail').min[0]).toBe(2000)
+    expect(get('b').min[0]).toBeCloseTo(get('a').max[0], 6)
+    // The block on top keeps its place on the two crosspieces
+    expect(get('c').min[0] - get('a').min[0]).toBeCloseTo(20, 6)
+  })
+
+  it('a group that can’t get longer that way stays as it is instead of falling apart', () => {
+    // Four boards side by side across x, touching: nothing can grow along x
+    const boards = [0, 1, 2, 3].map((i) => at(`s${i}`, 'konstruktion-45x70', 500, [0, 1, 0], [i * 70, 0, 0]))
+    expect(stretchParts(boards, 0, 2000)).toBe(boards)
+  })
+})

@@ -236,6 +236,9 @@ interface State {
   currentId: string | null
   /** The start page is showing (not persisted: every start begins there) */
   home: boolean
+  /** A short message over the 3D view (not persisted), e.g. why a size couldn't change */
+  notice: string | null
+  setNotice: (text: string | null) => void
   /** Save the open project to the list and show the start page */
   goHome: () => void
   /** Back to the open project from the start page */
@@ -852,6 +855,11 @@ export const useStore = create<State>()(
           if (!chosen.length) return
           const changed =
             chosen.length === 1 ? [setSizeAlong(chosen[0], axis, size)] : stretchParts(chosen, axis, size)
+          // Nothing could stretch that way (touching parts reach from end to end): say so
+          if (changed === chosen) {
+            set({ notice: 'Måttet går inte att ändra åt det hållet: delarna ligger an mot varandra hela vägen och ingen av dem kan bli längre.' })
+            return
+          }
           // A framed sheet that changed size or place gets its frame rebuilt from its
           // settings, so rails, joists and legs fit it exactly (legs stay in the corners)
           const rebuilt = changed.filter((p) => p.frame).map((p) => rebuildFrame(p)!)
@@ -1072,6 +1080,8 @@ export const useStore = create<State>()(
 
         newProject: () => set({ project: emptyProject(), selection: [], past: [], future: [] }),
 
+        notice: null,
+        setNotice: (notice) => set({ notice }),
         library: {},
         currentId: null,
         home: true,

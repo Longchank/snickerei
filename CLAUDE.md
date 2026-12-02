@@ -792,7 +792,16 @@ comments in English).
   following a moving part it butts against. Profiles never change.
   Anchoring spreads: a part butting against an anchored part follows it
   (a leg tucked inside a corner behind an end rail stays in that corner;
-  owner report 2026-11-20 of legs leaving their corners). **Framed sheets
+  owner report 2026-11-20 of legs leaving their corners). **Touching
+  fixed parts move as one block** (owner report 2026-12-02: a group
+  stretched from 200 to 2000 mm fell apart — fixed parts in the middle
+  were each moved by their own centre): fixed parts that touch (any
+  contact, side by side or stacked) share one shift, anchored if the
+  block reaches the near/far end, else scaled by the block's centre. A
+  block reaching from end to end can't stretch: `stretchParts` returns
+  the parts unchanged and `resizeSelection` shows a `notice` ("Måttet går
+  inte att ändra åt det hållet …"; store `notice`, `Notice` over the 3D
+  view, gone after 6 s or ✕). **Framed sheets
   are never stretched board by board**: after the stretch/resize, any
   sheet with `frame` gets its frame rebuilt from its settings
   (`rebuildFrame` → `buildFrame`, legs to the floor from the sheet's new
