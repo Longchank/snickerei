@@ -3555,3 +3555,11 @@ button.cut-main:hover:not(:disabled) {
 .similar-pop button:hover:not(:disabled) {
   background: var(--accent-soft);
 }
+.similar-menu .chip.similar.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.similar-pop button.on strong {
+  color: var(--accent);
+}

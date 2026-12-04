@@ -720,10 +720,17 @@ comments in English).
   `similarChoices`): when the selection is one profile, the action bar
   offers same size and same profile, among parts that are shown (step,
   hidden) and not locked; a choice that adds nothing isn't offered.
-  **Since 2026-12-04 one chip "Välj likadana"** (owner: "one button or
-  menu, simpler names"; `SimilarMenu` in Viewport.tsx) opens a small
-  menu: **Lika stora** ("45×70 × 1200 · 2 st") and **Samma sort** ("Alla
-  45×70 · 5 st"); closes on a pick or a tap outside.
+  **Since 2026-12-04: one tap = one pick, the rest in "Välj"** (owner:
+  "by default select one at a time; the Välj menu has different kinds of
+  select"). In Skissa a tap replaces the selection with that group/part
+  (`pickPart` → `tapPart(id, modifier || multiSelect)`; Shift/Ctrl still
+  adds). The action bar's chip **"Välj"** (`SelectMenu`, Viewport.tsx)
+  opens: **Välj flera** (toggles store `multiSelect`: taps add/remove;
+  the chip turns lit and reads "Välj flera"; it ends when nothing is
+  selected — ✕, the last part tapped away, Ta bort — or on a step
+  change), **Lika stora** ("45×70 × 1200 · 2 st"), **Samma sort** ("Alla
+  45×70 · 5 st") and **Välj alla** (all shown, unlocked parts); closes on
+  a pick or a tap outside.
 - **Copy names** (owner report 2026-12-04: "(kopia) (kopia) …" piled up
   when copying a copy; `src/lib/names.ts`): `copyName(name, taken, kind)`
   strips any "(kopia)"/"(kopia N)"/"(spegel …)" endings and gives

@@ -173,7 +173,7 @@ describe('store: selection and groups', () => {
 describe('store: modes', () => {
   beforeEach(() => useStore.getState().newProject())
 
-  it('Bygg adds each tapped group to the selection; Redigera picks one part', () => {
+  it('Skissa picks one group at a time, Välj flera adds and removes; Detaljer picks one part', () => {
     const s = useStore.getState
     s().setMode('skissa')
     for (let i = 0; i < 3; i++) s().addPart('konstruktion-45x70')
@@ -183,10 +183,16 @@ describe('store: modes', () => {
     s().clearSelection()
 
     s().pickPart(a.id) // whole group
-    s().pickPart(c.id) // added
+    expect(s().selection.sort()).toEqual([a.id, b.id].sort())
+    s().pickPart(c.id) // replaces it (owner 2026-12-04: one at a time by default)
+    expect(s().selection).toEqual([c.id])
+    s().setMultiSelect(true)
+    s().pickPart(a.id) // Välj flera: added
     expect(s().selection.sort()).toEqual([a.id, b.id, c.id].sort())
     s().pickPart(c.id) // toggled off again
     expect(s().selection.sort()).toEqual([a.id, b.id].sort())
+    s().clearSelection() // ends Välj flera too
+    expect(s().multiSelect).toBe(false)
 
     s().setMode('detaljer')
     s().pickPart(b.id) // just this part, even though it's in a group

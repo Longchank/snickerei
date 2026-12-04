@@ -1113,12 +1113,15 @@ function Scene({ lastDrag, capturing }: { lastDrag: React.MutableRefObject<numbe
   )
 }
 
+type SelectChoice = { key: string; label: string; detail: string; ids?: string[]; on?: boolean; run?: () => void }
+
 /**
- * "Välj likadana" (owner 2026-12-04: one button instead of two chips, with
- * plain names): a small menu — Lika stora (same profile and size) and Samma
- * sort (same profile, any size), each with how many parts it selects.
+ * "Välj" (owner 2026-12-04): a tap picks one group or part at a time; the
+ * other ways to select live in this menu — Välj flera (taps add and remove
+ * until it's switched off or nothing is selected), Lika stora (same profile
+ * and size), Samma sort (same profile) and Välj alla.
  */
-function SimilarMenu({ choices, onPick }: { choices: { ids: string[]; label: string; detail: string }[]; onPick: (ids: string[]) => void }) {
+function SelectMenu({ choices, multi, onPick }: { choices: SelectChoice[]; multi: boolean; onPick: (ids: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1131,24 +1134,27 @@ function SimilarMenu({ choices, onPick }: { choices: { ids: string[]; label: str
   }, [open])
   return (
     <div className="similar-menu" ref={ref}>
-      <button className="chip similar" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
-        <Ic i={L.selectSimilar} /> Välj likadana
+      <button className={`chip similar ${multi ? 'on' : ''}`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        <Ic i={L.selectSimilar} /> {multi ? 'Välj flera' : 'Välj'}
       </button>
       {open && (
         <div className="similar-pop" role="menu">
           {choices.map((c) => (
             <button
-              key={c.label}
-              role="menuitem"
+              key={c.key}
+              role={c.on === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={c.on}
+              className={c.on ? 'on' : ''}
               onClick={() => {
                 setOpen(false)
-                onPick(c.ids)
+                if (c.run) c.run()
+                else if (c.ids) onPick(c.ids)
               }}
             >
-              <strong>{c.label}</strong>
-              <span className="muted small">
-                {c.detail} · {c.ids.length} st
-              </span>
+              <strong>
+                {c.on && <Ic i={L.ok} />} {c.label}
+              </strong>
+              <span className="muted small">{c.detail}</span>
             </button>
           ))}
         </div>
@@ -1192,10 +1198,14 @@ function ActionBar() {
   // Select by type: all parts like these (that can be seen and aren't locked)
   const projectGroups = useStore((s) => s.project.groups)
   const activeStep = useStore((s) => s.activeStep)
-  const similar = useMemo(() => {
+  // Parts that can be selected: shown (step, hidden) and not locked
+  const selectable = useMemo(() => {
     const step = buildSteps(parts, projectGroups).find((st) => st.id === activeStep) ?? null
-    return similarChoices(chosen, parts.filter((p) => !p.locked && isShown(p, step)))
-  }, [chosen, parts, projectGroups, activeStep])
+    return parts.filter((p) => !p.locked && isShown(p, step))
+  }, [parts, projectGroups, activeStep])
+  const similar = useMemo(() => similarChoices(chosen, selectable), [chosen, selectable])
+  const multiSelect = useStore((s) => s.multiSelect)
+  const setMultiSelect = useStore((s) => s.setMultiSelect)
   const profileName = chosen[0] ? getProfile(chosen[0].profileId).name.replace('x', '×') : ''
   const sizeName = chosen[0] ? (chosen[0].width === undefined ? `${chosen[0].length}` : `${chosen[0].length}×${chosen[0].width}`) : ''
   const canReorient = chosen.length === 1 && reorientOptions(chosen[0], parts).length > 1
@@ -1212,16 +1222,26 @@ function ActionBar() {
       <div className="action-bar" role="toolbar" aria-label="Markerat">
         <div className="action-title">
           <strong>{label}</strong>
-          {similar.length > 0 && (
-            <SimilarMenu
-              choices={similar.map((c) => ({
+          <SelectMenu
+            multi={multiSelect}
+            onPick={select}
+            choices={[
+              {
+                key: 'flera',
+                label: 'Välj flera',
+                detail: multiSelect ? 'På – tryck för att stänga av' : 'Tryck på delar för att lägga till eller ta bort',
+                on: multiSelect,
+                run: () => setMultiSelect(!multiSelect),
+              },
+              ...similar.map((c) => ({
+                key: c.kind,
                 ids: c.ids,
                 label: c.kind === 'size' ? 'Lika stora' : 'Samma sort',
-                detail: c.kind === 'size' ? `${profileName} × ${sizeName}` : `Alla ${profileName}`,
-              }))}
-              onPick={select}
-            />
-          )}
+                detail: `${c.kind === 'size' ? `${profileName} × ${sizeName}` : `Alla ${profileName}`} · ${c.ids.length} st`,
+              })),
+              ...(selectable.length > chosen.length ? [{ key: 'alla', ids: selectable.map((p) => p.id), label: 'Välj alla', detail: `${selectable.length} delar` }] : []),
+            ]}
+          />
           <button className="link" onClick={clearSelection} aria-label="Avmarkera">
             <Ic i={L.close} />
           </button>

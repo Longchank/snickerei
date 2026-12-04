@@ -156,7 +156,7 @@ interface State {
   select: (ids: string[]) => void
   clearSelection: () => void
   setMultiSelect: (on: boolean) => void
-  /** A tap on a part in the view, by step: Skissa toggles its group, Verkstad picks its group, Detaljer/Handla just it */
+  /** A tap on a part in the view, by step: Skissa picks its group (adds/removes it with Välj flera), Verkstad picks its group, Detaljer/Handla just it */
   pickPart: (id: string, modifier?: boolean) => void
   /** `force`: switch even while the model is locked (just looking) */
   setMode: (mode: Settings['mode'], force?: boolean) => void
@@ -654,13 +654,16 @@ export const useStore = create<State>()(
           const current = new Set(get().selection)
           const allIn = ids.every((x) => current.has(x))
           ids.forEach((x) => (allIn ? current.delete(x) : current.add(x)))
-          set((s) => ({ selection: [...current], pickCount: s.pickCount + 1 }))
+          // The last one taken away: nothing selected, so Välj flera ends too
+          set((s) => ({ selection: [...current], pickCount: s.pickCount + 1, ...(current.size ? {} : { multiSelect: false }) }))
         },
         select: (ids) => set((s) => ({ selection: unlocked(ids), pickCount: s.pickCount + 1 })),
-        clearSelection: () => set({ selection: [] }),
+        // Nothing selected: "Välj flera" ends too, so it never lingers unseen
+        clearSelection: () => set({ selection: [], multiSelect: false }),
         pickPart: (id, modifier = false) => {
           const mode = get().settings.mode
-          if (mode === 'skissa') return get().tapPart(id, true)
+          // Skissa: one group (or part) at a time; "Välj flera" (or a modifier key) adds and removes (owner 2026-12-04)
+          if (mode === 'skissa') return get().tapPart(id, modifier || get().multiSelect)
           // Verkstad: a tap shows one group (a build step); modifier adds more
           if (mode === 'verkstad') return get().tapPart(id, modifier)
           if (modifier) return get().tapPart(id, true)
@@ -678,6 +681,7 @@ export const useStore = create<State>()(
             : set((s) => ({
             lockPrompt: null,
             settings: { ...s.settings, mode },
+            multiSelect: false,
             moveMode: false,
             rotateMode: false, mirrorMode: false,
             frameSheet: null,
@@ -964,6 +968,7 @@ export const useStore = create<State>()(
         removeSelection: () => {
           const ids = new Set(get().selection)
           editParts((ps) => ps.filter((p) => !ids.has(p.id)), [])
+          set({ multiSelect: false })
         },
 
         groupSelection: (name) => {
