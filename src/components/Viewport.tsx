@@ -1113,6 +1113,50 @@ function Scene({ lastDrag, capturing }: { lastDrag: React.MutableRefObject<numbe
   )
 }
 
+/**
+ * "Välj likadana" (owner 2026-12-04: one button instead of two chips, with
+ * plain names): a small menu — Lika stora (same profile and size) and Samma
+ * sort (same profile, any size), each with how many parts it selects.
+ */
+function SimilarMenu({ choices, onPick }: { choices: { ids: string[]; label: string; detail: string }[]; onPick: (ids: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+  return (
+    <div className="similar-menu" ref={ref}>
+      <button className="chip similar" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>
+        <Ic i={L.selectSimilar} /> Välj likadana
+      </button>
+      {open && (
+        <div className="similar-pop" role="menu">
+          {choices.map((c) => (
+            <button
+              key={c.label}
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                onPick(c.ids)
+              }}
+            >
+              <strong>{c.label}</strong>
+              <span className="muted small">
+                {c.detail} · {c.ids.length} st
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Skissa: what to do with the selection. */
 function ActionBar() {
   // Avancerat läge: Spegla and Byt stötfog are expert tools
@@ -1168,11 +1212,16 @@ function ActionBar() {
       <div className="action-bar" role="toolbar" aria-label="Markerat">
         <div className="action-title">
           <strong>{label}</strong>
-          {similar.map((c) => (
-            <button key={c.kind} className="chip similar" onClick={() => select(c.ids)} title="Markera alla likadana delar">
-              <Ic i={L.selectSimilar} /> {c.kind === 'size' ? `${profileName}×${sizeName}` : profileName} ({c.ids.length})
-            </button>
-          ))}
+          {similar.length > 0 && (
+            <SimilarMenu
+              choices={similar.map((c) => ({
+                ids: c.ids,
+                label: c.kind === 'size' ? 'Lika stora' : 'Samma sort',
+                detail: c.kind === 'size' ? `${profileName} × ${sizeName}` : `Alla ${profileName}`,
+              }))}
+              onPick={select}
+            />
+          )}
           <button className="link" onClick={clearSelection} aria-label="Avmarkera">
             <Ic i={L.close} />
           </button>

@@ -3523,3 +3523,35 @@ button.cut-main:hover:not(:disabled) {
   top: calc(130px + env(safe-area-inset-top));
   bottom: auto;
 }
+
+/* "Välj likadana": one chip with a small menu (owner 2026-12-04) */
+.similar-menu {
+  position: relative;
+  flex: none;
+}
+.similar-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  min-width: 210px;
+  display: grid;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+}
+.similar-pop button {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 8px 10px;
+  min-height: 44px;
+  border-radius: 8px;
+}
+.similar-pop button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}

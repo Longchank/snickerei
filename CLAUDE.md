@@ -718,9 +718,12 @@ comments in English).
   the material is remounted via its key, as three.js won't switch
   transparency live). **Markera likadana** (`src/lib/select.ts`,
   `similarChoices`): when the selection is one profile, the action bar
-  offers "▣ Alla 45×95 × 800 (N)" (same size) and "▣ Alla 45×95 (N)",
-  among parts that are shown (step, hidden) and not locked; a choice that
-  adds nothing isn't offered.
+  offers same size and same profile, among parts that are shown (step,
+  hidden) and not locked; a choice that adds nothing isn't offered.
+  **Since 2026-12-04 one chip "Välj likadana"** (owner: "one button or
+  menu, simpler names"; `SimilarMenu` in Viewport.tsx) opens a small
+  menu: **Lika stora** ("45×70 × 1200 · 2 st") and **Samma sort** ("Alla
+  45×70 · 5 st"); closes on a pick or a tap outside.
 - **Copy names** (owner report 2026-12-04: "(kopia) (kopia) …" piled up
   when copying a copy; `src/lib/names.ts`): `copyName(name, taken, kind)`
   strips any "(kopia)"/"(kopia N)"/"(spegel …)" endings and gives
