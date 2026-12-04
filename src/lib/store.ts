@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { copyName } from './names'
 import { isLocked, toggleCheck, type CheckList } from './progress'
 import { persist } from 'zustand/middleware'
 import { EXAMPLE_PRICES, getProfile } from './catalog'
@@ -316,8 +317,22 @@ function screwEditsOf(p: Partial<Project> | undefined): Record<string, ScrewEdit
   return old ? Object.fromEntries(Object.entries(old).map(([k, count]) => [k, { count }])) : undefined
 }
 
+/** Names from before 2026-12-04 like "Regel (kopia) (kopia)" become "Regel (kopia 2)" */
+function tidyCopyNames<T extends { name: string }>(items: T[]): T[] {
+  const piled = (n: string) => (n.match(/ \((?:kopia|spegel)(?: \d+)?\)/g) ?? []).length > 1
+  if (!items.some((x) => piled(x.name))) return items
+  const taken = items.filter((x) => !piled(x.name)).map((x) => x.name)
+  return items.map((x) => {
+    if (!piled(x.name)) return x
+    const kind = x.name.endsWith('(spegel)') || / \(spegel \d+\)$/.test(x.name) ? 'spegel' : 'kopia'
+    const name = copyName(x.name, taken, kind)
+    taken.push(name)
+    return { ...x, name }
+  })
+}
+
 export function normalizeProject(p: Partial<Project> | undefined): Project {
-  const parts = p?.parts ?? []
+  const parts = tidyCopyNames(p?.parts ?? [])
   let edits = screwEditsOf(p)
   // Saved before joints became opt-in (2026-11-23): keep the screws it had —
   // every suggested joint that wasn't switched off is taken in
@@ -334,7 +349,7 @@ export function normalizeProject(p: Partial<Project> | undefined): Project {
   return {
     name: p?.name ?? 'Nytt projekt',
     parts,
-    groups: p?.groups ?? [],
+    groups: tidyCopyNames(p?.groups ?? []),
     measurements: p?.measurements ?? [],
     screwsByHand: true,
     ...(p?.purpose ? { purpose: p.purpose } : {}),
@@ -902,13 +917,13 @@ export const useStore = create<State>()(
           for (const p of src)
             if (p.groupId && !groupMap.has(p.groupId)) {
               const g = get().project.groups.find((x) => x.id === p.groupId)
-              groupMap.set(p.groupId, { id: uid(), name: `${g?.name ?? 'Grupp'} (spegel)` })
+              groupMap.set(p.groupId, { id: uid(), name: copyName(g?.name ?? 'Grupp', [...get().project.groups.map((x) => x.name), ...[...groupMap.values()].map((x) => x.name)], 'spegel') })
             }
           const newIds = new Map(src.map((p) => [p.id, uid()]))
           const copies = mirrorParts(src, axis, copyPlane(box, all, axis)).map((p) => ({
             ...p,
             id: newIds.get(p.id)!,
-            name: src.length === 1 ? `${p.name} (spegel)` : p.name,
+            name: src.length === 1 ? copyName(p.name, get().project.parts.map((x) => x.name), 'spegel') : p.name,
             groupId: p.groupId ? groupMap.get(p.groupId)!.id : undefined,
             frameOf: p.frameOf ? newIds.get(p.frameOf) : undefined,
             rip: p.rip ? { ...p.rip, id: `${p.rip.id}-m` } : undefined,
@@ -928,13 +943,13 @@ export const useStore = create<State>()(
           for (const p of src)
             if (p.groupId && !groupMap.has(p.groupId)) {
               const g = get().project.groups.find((x) => x.id === p.groupId)
-              groupMap.set(p.groupId, { id: uid(), name: `${g?.name ?? 'Grupp'} (kopia)` })
+              groupMap.set(p.groupId, { id: uid(), name: copyName(g?.name ?? 'Grupp', [...get().project.groups.map((x) => x.name), ...[...groupMap.values()].map((x) => x.name)]) })
             }
           const newIds = new Map(src.map((p) => [p.id, uid()]))
           const copies = moveParts(src, [0, 0, box.max[2] - box.min[2] + 50]).map((p) => ({
             ...p,
             id: newIds.get(p.id)!,
-            name: src.length === 1 ? `${p.name} (kopia)` : p.name,
+            name: src.length === 1 ? copyName(p.name, get().project.parts.map((x) => x.name)) : p.name,
             groupId: p.groupId ? groupMap.get(p.groupId)!.id : undefined,
             // A copied frame belongs to the copied sheet, so its frame stays editable;
             // a frame board copied without its sheet becomes a plain board

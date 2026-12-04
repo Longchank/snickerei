@@ -721,6 +721,13 @@ comments in English).
   offers "▣ Alla 45×95 × 800 (N)" (same size) and "▣ Alla 45×95 (N)",
   among parts that are shown (step, hidden) and not locked; a choice that
   adds nothing isn't offered.
+- **Copy names** (owner report 2026-12-04: "(kopia) (kopia) …" piled up
+  when copying a copy; `src/lib/names.ts`): `copyName(name, taken, kind)`
+  strips any "(kopia)"/"(kopia N)"/"(spegel …)" endings and gives
+  "<name> (kopia)", then "(kopia 2)", "(kopia 3)" … (first free one; same
+  with "(spegel)"), for single copied parts and for copied groups
+  (`duplicateSelection`, `mirrorSelection`). `normalizeProject` tidies old
+  piled-up names on load (`tidyCopyNames`).
 - **Spegla** (owner 2026-11-20, `src/lib/mirror.ts`): Bygg action bar
   "⇋ Spegla" → `MirrorBar` (`mirrorMode`, not persisted): direction
   Sidled / Djup / Höjd (was Vänster–höger / Fram–bak / Upp–ner), then "⧉ Spegelkopia" or "⇋ Vänd på
