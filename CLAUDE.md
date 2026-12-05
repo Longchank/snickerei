@@ -423,7 +423,11 @@ comments in English).
   tap* filled, the other an outline; which stroke is which comes from
   `iconThrough(switch)` (corner.ts; `ButtSwitch.runAxis`/`stopAxis`): a
   standing board is the vertical stroke, in a lying frame (seen from
-  above) front–back is. The old long text is the aria-label.
+  above) front–back is. The old long text is the aria-label. **It sits
+  among the action buttons** (owner 2026-12-05) as "Byt fog" before Ta
+  bort; the row is flex (each `act` 1fr), labels stay on one line, a
+  seven-button row is a little tighter (`:has(> button.act:nth-child(7))`),
+  and on the phone the action bar takes the full width.
   `part.rip` = one half of a lengthwise angled rip (French cleat); both
   halves share `rip.id`, keep the original size/position, and count once
   in the cut list and shopping list (`stockPieces`). Overlaps inside

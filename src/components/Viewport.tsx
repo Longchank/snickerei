@@ -1281,27 +1281,27 @@ function ActionBar() {
             <IconCopy />
             <span>Kopiera</span>
           </button>
+          {butt && advanced && (
+            <button
+              className="act"
+              onClick={switchButt}
+              aria-label={
+                butt.axis === undefined
+                  ? 'Byt stötfog i hörnet'
+                  : `Låt ${AXIS_BOARDS[butt.axis]} gå igenom (${butt.corners.length} hörn)`
+              }
+              title="Byt vilken bräda som går igenom i hörnet. Yttermåttet behålls: brädorna som går igenom blir längre, de andra kortare."
+            >
+              {/* Among the action buttons (owner 2026-12-05); the icon shows the corner after the tap */}
+              <ButtIcon through={iconThrough(butt)} />
+              <span>Byt fog</span>
+            </button>
+          )}
           <button className="act danger" onClick={removeSelection} title="Ta bort">
             <IconTrash />
             <span>Ta bort</span>
           </button>
         </div>
-        {butt && advanced && (
-          <button
-            className="switch-butt"
-            onClick={switchButt}
-            aria-label={
-              butt.axis === undefined
-                ? 'Byt stötfog i hörnet'
-                : `Låt ${AXIS_BOARDS[butt.axis]} gå igenom (${butt.corners.length} hörn)`
-            }
-            title="Byt vilken bräda som går igenom i hörnet. Yttermåttet behålls: brädorna som går igenom blir längre, de andra kortare."
-          >
-            {/* The icon shows how the corner will look after the tap (owner 2026-12-05) */}
-            <ButtIcon through={iconThrough(butt)} />
-            Byt fog{butt.corners.length > 1 ? ` · ${butt.corners.length} hörn` : ''}
-          </button>
-        )}
         {frameSheetId && (
           <button className="switch-butt" onClick={() => openFrame(frameSheetId)}>
             {parts.find((p) => p.id === frameSheetId)?.frame ? '▦ Ändra ramen under skivan' : '▦ Bygg ram under skivan'}

@@ -3569,3 +3569,31 @@ button.cut-main:hover:not(:disabled) {
   justify-content: center;
   gap: 8px;
 }
+
+/* The action buttons share the row however many there are (Byt fog makes 7) */
+.action-bar .action-buttons {
+  display: flex;
+}
+.action-bar .action-buttons button.act {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.action-bar .action-buttons button.act span {
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Seven buttons (Avancerat with Byt fog): a little tighter so every label fits */
+.action-bar .action-buttons:has(> button.act:nth-child(7)) {
+  gap: 3px;
+}
+.action-bar .action-buttons:has(> button.act:nth-child(7)) button.act {
+  font-size: 10.5px;
+  letter-spacing: -0.1px;
+}
+/* On the phone the action bar uses the screen's width, so seven buttons fit */
+.app.mobile .place-top .action-bar {
+  width: 100%;
+  box-sizing: border-box;
+}
