@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cornerButt, cornerMiter, findCornerPartner, frameCorners, switchButt, switchButtJoints } from './corner'
+import { cornerButt, cornerMiter, findCornerPartner, frameCorners, iconThrough, switchButt, switchButtJoints } from './corner'
 import { partBox, toAxisBox } from './geometry'
 import { overlapsOf } from './joints'
 import { placeOnPart } from './place'
@@ -122,6 +122,13 @@ describe('switchButtJoints (whole frame)', () => {
   it('two selected boards of the frame switch only their own corner', () => {
     const r = switchButtJoints(['bottom', 'right'], frame)!
     expect(r.corners).toHaveLength(1)
+    // The bottom ran through before, so the standing side does now (the button's icon)
+    expect(r.runAxis).toBe(1)
+    expect(iconThrough(r)).toBe('vertical')
+    expect(iconThrough(switchButtJoints(['left'], frame)!)).toBe('vertical')
+    // A lying frame seen from above: front–back is the vertical stroke, left–right the horizontal
+    expect(iconThrough({ runAxis: 2, stopAxis: 0 })).toBe('vertical')
+    expect(iconThrough({ runAxis: 0, stopAxis: 2 })).toBe('horizontal')
     const [bo, to, le, ri] = r.parts
     expect(ri.length).toBe(555) // runs down to the floor now
     expect(bo.length).toBe(955)

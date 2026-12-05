@@ -259,6 +259,21 @@ export interface ButtSwitch {
   corners: ButtCorner[]
   /** For a whole frame: the axis whose boards now run through */
   axis?: 0 | 1 | 2
+  /** The axis of the board(s) that run through after the switch (a single corner too) — for the button's icon */
+  runAxis: 0 | 1 | 2
+  /** The axis of the boards that stop against them (the commonest one in a frame) */
+  stopAxis: 0 | 1 | 2
+}
+
+/**
+ * The corner as the button's icon draws it: which stroke runs through. A
+ * standing board is the vertical stroke; in a lying frame (seen from above)
+ * the board going front–back is.
+ */
+export function iconThrough(s: Pick<ButtSwitch, 'runAxis' | 'stopAxis'>): 'vertical' | 'horizontal' {
+  if (s.runAxis === 1) return 'vertical'
+  if (s.stopAxis === 1) return 'horizontal'
+  return s.runAxis === 2 ? 'vertical' : 'horizontal'
 }
 
 /** Which axis should run through after switching a frame: the one that mostly stops now */
@@ -305,11 +320,13 @@ export function switchButtJoints(selection: string[], parts: Part[]): ButtSwitch
     }
     return true
   }
-  const result = (corners: ButtCorner[], axis?: 0 | 1 | 2): ButtSwitch => ({
-    parts: parts.map((p) => byId.get(p.id)!),
-    corners,
-    axis,
-  })
+  const result = (corners: ButtCorner[], runAxis: 0 | 1 | 2, axis?: 0 | 1 | 2): ButtSwitch => {
+    const count = [0, 0, 0]
+    for (const c of corners) for (const id of [c.a, c.b]) count[lengthAxis(byId.get(id)!)]++
+    count[runAxis] = -1
+    const stopAxis = count.indexOf(Math.max(...count)) as 0 | 1 | 2
+    return { parts: parts.map((p) => byId.get(p.id)!), corners, axis, runAxis, stopAxis }
+  }
 
   if (sel.length === 2) {
     const ends = cornerEnds(sel[0], sel[1])
@@ -317,7 +334,7 @@ export function switchButtJoints(selection: string[], parts: Part[]): ButtSwitch
       const c: ButtCorner = { a: sel[0].id, ae: ends.ae, b: sel[1].id, be: ends.be }
       // Toggle: the board that runs through now becomes the one that stops
       const aRuns = runsThrough(sel[0], ends.ae, sel[1])
-      return apply([c], () => !aRuns) ? result([c]) : null
+      return apply([c], () => !aRuns) ? result([c], lengthAxis(aRuns ? sel[1] : sel[0])) : null
     }
   }
   const corners = frameCorners(selection, parts)
@@ -330,7 +347,7 @@ export function switchButtJoints(selection: string[], parts: Part[]): ButtSwitch
     // A corner without that axis: just toggle it
     return !runsThrough(a, c.ae, b)
   })
-  return ok ? result(corners, axis) : null
+  return ok ? result(corners, axis, axis) : null
 }
 
 /** Old two-board API, kept for callers and tests: switch the corner a and b share. */

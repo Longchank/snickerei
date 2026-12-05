@@ -25,14 +25,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { getProfile, hasGrain, PROFILES, shortName } from '../lib/catalog'
 import { eulerOf, partBox, partSize, round, toAxisBox, type AxisBox } from '../lib/geometry'
 import { cutters, type Cutter } from '../lib/cuts'
-import { AXIS_BOARDS, switchButtJoints } from '../lib/corner'
+import { AXIS_BOARDS, iconThrough, switchButtJoints } from '../lib/corner'
 import { endName, endPoint } from '../lib/ends'
 import { reorientOptions, worldAxisOf } from '../lib/place'
 import { scaleFaces, sizeAlong } from '../lib/scale'
 import { buildSteps, isShown, type Step } from '../lib/steps'
 import { similarChoices } from '../lib/select'
 import { phaseInfo } from '../lib/phases'
-import { IconCopy, IconGroup, IconMirror, IconMove, IconRotate, IconTrash, IconUngroup, IconClose, IconHide, IconIsolate, IconLock, IconRuler, IconShow, IconSteps, IconTools, IconUnlock, IconXray, IconScrew, Ic, L } from './Icons'
+import { IconCopy, IconGroup, IconMirror, IconMove, IconRotate, IconTrash, IconUngroup, IconClose, IconHide, IconIsolate, IconLock, IconRuler, IconShow, IconSteps, IconTools, IconUnlock, IconXray, IconScrew, ButtIcon, Ic, L } from './Icons'
 import { useChecks } from './Checklist'
 import { Fold } from './Fold'
 import { isLyingSheet, joistSpacing, seamOffsets, splitSheet, validSeams } from '../lib/frame'
@@ -1290,11 +1290,16 @@ function ActionBar() {
           <button
             className="switch-butt"
             onClick={switchButt}
-            title="Yttermåttet behålls: brädorna som går igenom blir längre, de andra kortare."
+            aria-label={
+              butt.axis === undefined
+                ? 'Byt stötfog i hörnet'
+                : `Låt ${AXIS_BOARDS[butt.axis]} gå igenom (${butt.corners.length} hörn)`
+            }
+            title="Byt vilken bräda som går igenom i hörnet. Yttermåttet behålls: brädorna som går igenom blir längre, de andra kortare."
           >
-            {butt.axis === undefined
-              ? '⇄ Byt stötfog i hörnet'
-              : `⇄ Låt ${AXIS_BOARDS[butt.axis]} gå igenom (${butt.corners.length} hörn)`}
+            {/* The icon shows how the corner will look after the tap (owner 2026-12-05) */}
+            <ButtIcon through={iconThrough(butt)} />
+            Byt fog{butt.corners.length > 1 ? ` · ${butt.corners.length} hörn` : ''}
           </button>
         )}
         {frameSheetId && (

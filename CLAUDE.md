@@ -416,7 +416,14 @@ comments in English).
   sheets skipped), where every corner gets the boards along one axis
   running through — the axis that mostly stops now (ties: standing
   boards), so the button reads "⇄ Låt de stående gå igenom (4 hörn)" and
-  toggles back. Bygg action bar.
+  toggles back. Bygg action bar. **Since 2026-12-05 the button is "[icon]
+  Byt fog · 4 hörn"** (owner: "simplify the text or make an icon — one
+  vertical and one horizontal stroke, either one runs through"): `ButtIcon`
+  (Icons.tsx) = an L of two boards, the one that runs through *after the
+  tap* filled, the other an outline; which stroke is which comes from
+  `iconThrough(switch)` (corner.ts; `ButtSwitch.runAxis`/`stopAxis`): a
+  standing board is the vertical stroke, in a lying frame (seen from
+  above) front–back is. The old long text is the aria-label.
   `part.rip` = one half of a lengthwise angled rip (French cleat); both
   halves share `rip.id`, keep the original size/position, and count once
   in the cut list and shopping list (`stockPieces`). Overlaps inside
@@ -859,7 +866,8 @@ comments in English).
   until then they keep their glyphs: Delar ▤, Del ✎, Analys ◎, Skruv 🔩
   (tab) and the screw line icon (`IconScrew`, Skruv i 3D, Fog/Ny fog
   bars), Skala ⇔, Byt stötfog ⇄, Ram under skivan ▦, Spegelkopia ⧉,
-  Fyll i rekommenderade ✦, Skruva genom … ⇅, Byt diagonal ⟋/⟍, hörn mot ↔,
+  Fyll i rekommenderade ✦, Skruva genom … ⇅, Byt diagonal ⟋/⟍, hörn mot ↔
+  (Byt stötfog got `ButtIcon` 2026-12-05),
   ● Skruv i 3D chip, and the text-only Rak/Gering/Högkant, Kapa mot/
   Urtag/Halvt i halvt, Fransk list, Fiber, ben placements. **Ändar
   done** (owner's own drawing, redrawn as SVG 2026-11-24): `CutIcon`

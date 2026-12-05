@@ -198,3 +198,28 @@ export function CutIcon({ kind, size = 32 }: { kind: 'rak' | 'face' | 'edge'; si
     </svg>
   )
 }
+
+/**
+ * Byt stötfog (owner 2026-12-05: "two strokes, one vertical and one
+ * horizontal — either the vertical goes all the way down past the
+ * horizontal, or the horizontal runs over the vertical"): a corner of two
+ * boards seen from the side, showing which one runs through after the tap.
+ */
+export function ButtIcon({ through, size = 22 }: { through: 'vertical' | 'horizontal'; size?: number }) {
+  return (
+    <svg className="ic tool-icon" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={STROKE} strokeLinejoin="round" aria-hidden>
+      {/* The board that runs through is filled, the one that stops against it is an outline */}
+      {through === 'vertical' ? (
+        <>
+          <rect x="3.5" y="2.5" width="6" height="19" rx="0.5" fill="currentColor" fillOpacity={0.45} />
+          <rect x="9.5" y="14.5" width="11" height="7" rx="0.5" />
+        </>
+      ) : (
+        <>
+          <rect x="3.5" y="2.5" width="6" height="12" rx="0.5" />
+          <rect x="3.5" y="14.5" width="17" height="7" rx="0.5" fill="currentColor" fillOpacity={0.45} />
+        </>
+      )}
+    </svg>
+  )
+}
