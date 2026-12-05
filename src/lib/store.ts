@@ -1035,7 +1035,7 @@ export const useStore = create<State>()(
           // An end that meets another board's end at a corner: make both match
           const partner = findCornerPartner(part, end, parts)
           if (partner) {
-            const pair = cut && cut.angle ? cornerMiter(part, end, partner) : cornerButt(part, end, partner)
+            const pair = cut && cut.angle ? cornerMiter(part, end, partner, parts) : cornerButt(part, end, partner, parts)
             if (pair) {
               const [a, b] = pair
               editParts((ps) => ps.map((p) => (p.id === a.id ? a : p.id === b.id ? b : p)))

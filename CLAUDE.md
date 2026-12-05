@@ -405,7 +405,12 @@ comments in English).
   through and the partner ends against it (`cornerButt`). **Lengths never
   change** (owner 2026-11-18: "1 meter is still 1 meter after being
   cut"): a board that doesn't reach is slid along its length (`slideEnd`),
-  so its far end moves instead. **"⇄ Byt stötfog"** (owner 2026-11-18,
+  so its far end moves instead — **unless its far end sits in a joint**
+  (owner report 2026-12-05: "if there's a joint there it shouldn't move,
+  the joint stays"): `moveEnd` checks `farEndHeld` (another part touches
+  or overlaps the far end) and then changes the length at the cut end
+  instead (`stretchEnd`), for both boards of the corner; `cornerMiter` /
+  `cornerButt` take the other parts (`setEndCut` passes them). **"⇄ Byt stötfog"** (owner 2026-11-18,
   reworked after testing): **keeps the outer size and re-cuts** — the one
   exception to "lengths never change". `recutButt` puts the runner's end at
   the outer corner and stops the other at the runner's near side; both far

@@ -49,6 +49,43 @@ export function slideEnd(p: Part, end: 0 | 1, d: number): Part {
 
 const near = (v: number, lo: number, hi: number) => v >= lo - TOL && v <= hi + TOL
 
+/**
+ * Does the other end of `p` (not `end`) sit in a joint — against or in
+ * another part? Then that end must stay where it is (owner 2026-12-05: "if
+ * there's a joint there it shouldn't move, the joint stays").
+ */
+function farEndHeld(p: Part, end: 0 | 1, others: Part[]): boolean {
+  const a = lengthAxis(p)
+  const pBox = box(p)
+  const x = endCoord(p, end === 0 ? 1 : 0)
+  return others.some((q) => {
+    if (q.id === p.id || (p.rip && q.rip?.id === p.rip.id)) return false
+    const qb = box(q)
+    if (!near(x, qb.min[a], qb.max[a])) return false
+    // Touching or overlapping across the other two directions
+    return ([0, 1, 2] as Axis[]).filter((i) => i !== a).every((i) => Math.min(pBox.max[i], qb.max[i]) - Math.max(pBox.min[i], qb.min[i]) > -0.5)
+  })
+}
+
+/** Make one end move outwards by d (inwards if negative) while the other end stays: the length changes */
+function stretchEnd(p: Part, end: 0 | 1, d: number): Part {
+  if (Math.abs(d) < 0.01) return p
+  const length = round(p.length + d)
+  if (end === 1) return { ...p, length }
+  // The start end moves: the origin (local x = 0) moves back along the length
+  const dir = lengthDir(p).multiplyScalar(-d)
+  return { ...p, length, position: [round(p.position[0] + dir.x), round(p.position[1] + dir.y), round(p.position[2] + dir.z)] }
+}
+
+/**
+ * Move an end to reach the corner: slide the board (its length stays, "1 m
+ * is still 1 m") — unless its other end sits in a joint, then that end stays
+ * and the board gets longer or shorter at this end instead.
+ */
+function moveEnd(p: Part, end: 0 | 1, d: number, others: Part[]): Part {
+  return farEndHeld(p, end, others) ? stretchEnd(p, end, d) : slideEnd(p, end, d)
+}
+
 export interface CornerPartner {
   part: Part
   end: 0 | 1
@@ -108,9 +145,10 @@ function farSide(p: Part, end: 0 | 1, other: AxisBox, axis: Axis): number {
 /**
  * A mitered corner: both boards reach the outer corner and are cut along the
  * diagonal, so the ends meet. The angle follows from the boards' widths. A
- * board that stops short is slid out to the corner, never lengthened.
+ * board that stops short is slid out to the corner — or, if its other end
+ * sits in a joint, lengthened at this end so that joint stays (`moveEnd`).
  */
-export function cornerMiter(p: Part, pe: 0 | 1, partner: CornerPartner): [Part, Part] | null {
+export function cornerMiter(p: Part, pe: 0 | 1, partner: CornerPartner, others: Part[] = []): [Part, Part] | null {
   const q = partner.part
   const qe = partner.end
   const a = lengthAxis(p)
@@ -119,8 +157,9 @@ export function cornerMiter(p: Part, pe: 0 | 1, partner: CornerPartner): [Part, 
   const qBox = box(q)
   let p2 = setEnd(p, pe, null)
   let q2 = setEnd(q, qe, null)
-  p2 = slideEnd(p2, pe, reach(p2, pe, farSide(p, pe, qBox, a)))
-  q2 = slideEnd(q2, qe, reach(q2, qe, farSide(q, qe, pBox, b)))
+  const rest = others.filter((o) => o.id !== p.id && o.id !== q.id)
+  p2 = moveEnd(p2, pe, reach(p2, pe, farSide(p, pe, qBox, a)), rest)
+  q2 = moveEnd(q2, qe, reach(q2, qe, farSide(q, qe, pBox, b)), rest)
   const overlap = intersect(box(p2), box(q2))
   if (!overlap) return null
   return miterCorner(p2, q2, overlap, toLocalBox)
@@ -130,19 +169,20 @@ export function cornerMiter(p: Part, pe: 0 | 1, partner: CornerPartner): [Part, 
  * A square butt joint: `p` runs through to the outer corner and the partner
  * is slid back to end against it. Both ends square, lengths unchanged.
  */
-export function cornerButt(p: Part, pe: 0 | 1, partner: CornerPartner): [Part, Part] {
+export function cornerButt(p: Part, pe: 0 | 1, partner: CornerPartner, others: Part[] = []): [Part, Part] {
   const q = partner.part
   const qe = partner.end
   const a = lengthAxis(p)
   const b = lengthAxis(q)
   let p2 = setEnd(p, pe, null)
   let q2 = setEnd(q, qe, null)
-  p2 = slideEnd(p2, pe, reach(p2, pe, farSide(p, pe, box(q), a)))
+  const rest = others.filter((o) => o.id !== p.id && o.id !== q.id)
+  p2 = moveEnd(p2, pe, reach(p2, pe, farSide(p, pe, box(q), a)), rest)
   // The partner ends at the near side of p
   const pBox = box(p2)
   const qAtMax = endCoord(q2, qe) === box(q2).max[b]
   const target = qAtMax ? pBox.min[b] : pBox.max[b]
-  q2 = slideEnd(q2, qe, reach(q2, qe, target))
+  q2 = moveEnd(q2, qe, reach(q2, qe, target), rest)
   return [p2, q2]
 }
 

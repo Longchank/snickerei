@@ -136,3 +136,30 @@ describe('switchButtJoints (whole frame)', () => {
     expect(outer(r.parts)).toEqual(outer(frame))
   })
 })
+
+describe('a joint at the other end stays put (owner report 2026-12-05)', () => {
+  // A beam on top of the post (a joint at the post's top end)
+  const beam: Part = { id: 'beam', name: 'Bjälke', profileId: 'konstruktion-45x95', length: 600, position: [700, 1045, 0], rotation: [0, 0, 0] }
+
+  it('the post grows down to the corner instead of sliding away from the beam on top', () => {
+    const [s, p] = cornerMiter(sill, 1, { part: post, end: 0 }, [sill, post, beam])!
+    // The top stays against the beam, the bottom reaches the floor: 45 mm longer
+    expect(box(p)).toEqual({ min: [1155, 0, 0], max: [1200, 1045, 95] })
+    expect(p.length).toBe(post.length + 45)
+    expect(box(s)).toEqual(box(sill))
+    expect(overlapsOf(s, [p])).toEqual([])
+  })
+
+  it('and gets shorter again when the corner goes back to square, still against the beam', () => {
+    const [s0, p0] = cornerMiter(sill, 1, { part: post, end: 0 }, [sill, post, beam])!
+    // Square, the sill running through: the post stops on top of it
+    const [s, p] = cornerButt(s0, 1, { part: p0, end: 0 }, [s0, p0, beam])
+    expect(box(p)).toEqual({ min: [1155, 45, 0], max: [1200, 1045, 95] })
+    expect(box(s)).toEqual(box(sill))
+  })
+
+  it('without a joint at the other end it still slides (the length stays)', () => {
+    const [, p] = cornerMiter(sill, 1, { part: post, end: 0 }, [sill, post])!
+    expect(p.length).toBe(post.length)
+  })
+})
