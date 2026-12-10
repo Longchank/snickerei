@@ -70,6 +70,18 @@ comments in English).
   public. `Co-Authored-By: Claude …` is fine. Older commits keep theirs;
   don't rewrite history to remove them.
 
+## Todo (owner, 2026-12-10)
+
+- **Skala → "Extrudera"** in Detaljer (rename the Del panel button,
+  `ScaleBar` title and texts; keep the behaviour).
+- **Free rotation instead of 90° steps** (owner: "vrida hur man vill").
+  Big change: the whole model is axis-aligned today (`rotation` = quarter
+  turns, bounding boxes for collisions, snapping, placing, measuring,
+  stretching, corners, screws, strength analysis, cut lists, frames). To
+  plan before building: which tools keep working on angled parts, and
+  how angles are entered on a phone (steps of e.g. 5°/15° + a number
+  field).
+
 ## Later / parked ideas
 
 - **3D-editor basics, parked** (owner 2026-11-20: "we don't need them
