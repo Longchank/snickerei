@@ -72,8 +72,6 @@ comments in English).
 
 ## Todo (owner, 2026-12-10)
 
-- **Skala → "Extrudera"** in Detaljer (rename the Del panel button,
-  `ScaleBar` title and texts; keep the behaviour).
 - **Free rotation instead of 90° steps** (owner: "vrida hur man vill").
   Big change: the whole model is axis-aligned today (`rotation` = quarter
   turns, bounding boxes for collisions, snapping, placing, measuring,
@@ -851,7 +849,8 @@ comments in English).
   sheet with `frame` gets its frame rebuilt from its settings
   (`rebuildFrame` → `buildFrame`, legs to the floor from the sheet's new
   height); joist count is kept, spacing follows.
-- **Skala** (owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Skala"
+- **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
+  scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
   in the Del panel (under the header) → `scaleMode` (store, not
   persisted; closes the phone panel, ends on panel open / leaving
   Detaljer / ✕) + `ScaleBar`. A tap on the selected part picks the end

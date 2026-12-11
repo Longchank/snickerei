@@ -132,7 +132,7 @@ function SinglePart({ part }: { part: Part }) {
         }}
         title="Tryck på änden som ska växa, sedan där den ska sluta"
       >
-        ⇔ Skala — dra ut en ände till en annan del
+        ⇔ Extrudera — dra ut en ände till en annan del
       </button>
       <Ends part={part} />
       <Joints part={part} />

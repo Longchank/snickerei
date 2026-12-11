@@ -1878,8 +1878,8 @@ function ScaleBar() {
   const AXIS_NAME = ['sidled', 'höjd', 'djup']
   return (
     <div className="measure-top place-top">
-      <div className="place-banner move-bar scale-bar" role="toolbar" aria-label="Skala">
-        <BarHead icon={<span aria-hidden>⇔</span>} title="Skala" hint="Tryck på änden som ska växa, sedan där den ska sluta" onDone={() => setScaleMode(false)} />
+      <div className="place-banner move-bar scale-bar" role="toolbar" aria-label="Extrudera">
+        <BarHead icon={<span aria-hidden>⇔</span>} title="Extrudera" hint="Tryck på änden som ska växa, sedan där den ska sluta" onDone={() => setScaleMode(false)} />
         {!part ? (
           <p className="bar-hint small">Markera en del först.</p>
         ) : !face ? (
