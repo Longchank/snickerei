@@ -78,6 +78,177 @@ export function braceSides(A: Part, B: Part): BraceSide[] {
   return out.sort((x, y) => Math.min(y.roomA, y.roomB) - Math.min(x.roomA, x.roomB) || below(y) - below(x))
 }
 
+export type BraceKind = 'corner' | 'parallel'
+export const NOT_BRACEABLE =
+  'En snedslå går mellan två brädor som står mittemot varandra, eller som möts i ett hörn'
+
+/** Can these two boards get a brace, and which kind? */
+export function braceKind(A: Part, B: Part): BraceKind | null {
+  if (parallelSetup(A, B)) return 'parallel'
+  return braceSides(A, B).length ? 'corner' : null
+}
+
+/**
+ * Two parallel boards opposite each other (owner 2026-12-12: "snedslå kan
+ * bara fungera om brädorna är mittemot varandra") — two legs, two rails. The
+ * brace lies in their common plane, from one board's inner face to the
+ * other's, and leans along them.
+ */
+export interface ParallelSetup {
+  A: Part
+  B: Part
+  /** Along the boards (l), from A to B (s), the plane's normal (n) */
+  l: Axis
+  s: Axis
+  n: Axis
+  /** Inner faces, on s */
+  sA: number
+  sB: number
+  /** Where the boards overlap along l — positions a and b are measured from l0 */
+  l0: number
+  l1: number
+  /** Each board's own range along l */
+  aRange: [number, number]
+  bRange: [number, number]
+  n0: number
+  n1: number
+}
+
+/** Smallest gap between the boards for a brace */
+const MIN_GAP = 40
+
+export function parallelSetup(A: Part, B: Part): ParallelSetup | null {
+  if (!isBoard(A) || !isBoard(B) || A.id === B.id) return null
+  const l = worldAxisOf(A.rotation, 0)
+  if (worldAxisOf(B.rotation, 0) !== l) return null
+  const a = toAxisBox(partBox(A))
+  const b = toAxisBox(partBox(B))
+  const l0 = Math.max(a.min[l], b.min[l])
+  const l1 = Math.min(a.max[l], b.max[l])
+  if (l1 - l0 < MIN_ROOM) return null
+  const [k1, k2] = ([0, 1, 2] as Axis[]).filter((k) => k !== l)
+  const gapOn = (k: Axis) => Math.max(b.min[k] - a.max[k], a.min[k] - b.max[k])
+  const overlapOn = (k: Axis) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k])
+  // Apart along one axis, overlapping along the other: they face each other in one plane
+  let s: Axis
+  let n: Axis
+  if (gapOn(k1) >= MIN_GAP && overlapOn(k2) >= TOL) [s, n] = [k1, k2]
+  else if (gapOn(k2) >= MIN_GAP && overlapOn(k1) >= TOL) [s, n] = [k2, k1]
+  else return null
+  const aFirst = a.max[s] <= b.min[s]
+  return {
+    A,
+    B,
+    l,
+    s,
+    n,
+    sA: aFirst ? a.max[s] : a.min[s],
+    sB: aFirst ? b.min[s] : b.max[s],
+    l0,
+    l1,
+    aRange: [a.min[l] - l0, a.max[l] - l0],
+    bRange: [b.min[l] - l0, b.max[l] - l0],
+    n0: Math.max(a.min[n], b.min[n]),
+    n1: Math.min(a.max[n], b.max[n]),
+  }
+}
+
+/** Section of a brace profile in this plane: its depth across the plane and its width in it */
+function section(profileId: string, overlap: number, turned?: boolean) {
+  const prof = getProfile(profileId)
+  let flatIn = Math.abs(prof.width - overlap) <= Math.abs(prof.thickness - overlap)
+  if (turned) flatIn = !flatIn
+  return { flatIn, depth: flatIn ? prof.width : prof.thickness, w: flatIn ? prof.thickness : prof.width }
+}
+
+/** Half the length a brace end covers on the face it meets, along the boards */
+const halfContact = (w: number, gap: number, dl: number) => ((w / 2) * Math.hypot(gap, dl)) / gap
+
+/** Starting settings: from low on A to high on B, as steep as the overlap allows. */
+function defaultParallel(A: Part, B: Part, p: ParallelSetup): BraceSettings | null {
+  const profileId = sourceProfile(A, B)
+  const { w } = section(profileId, p.n1 - p.n0)
+  const gap = Math.abs(p.sB - p.sA)
+  const span = p.l1 - p.l0
+  let h = halfContact(w, gap, span)
+  for (let i = 0; i < 6; i++) h = halfContact(w, gap, Math.max(0, span - 2 * h))
+  const a = Math.ceil((h + 10) / 10) * 10
+  const b = Math.floor((span - h - 10) / 10) * 10
+  // Too steep (two close boards): bring the far end down to 60°
+  const maxDl = gap * Math.tan(((90 - 30) * Math.PI) / 180)
+  const s: BraceSettings = { of: [A.id, B.id], a, b: b - a > maxDl ? Math.round((a + maxDl) / 10) * 10 : b, side: 0, profileId }
+  return s.b > s.a ? s : null
+}
+
+function buildParallel(p: ParallelSetup, s: BraceSettings, base: Pick<Part, 'id' | 'name'> & Partial<Part>): BraceResult {
+  const gap = Math.abs(p.sB - p.sA)
+  const dl = s.b - s.a
+  // Angle against the boards (like "lutar" for a corner brace)
+  const angle = (Math.atan2(gap, Math.abs(dl)) * 180) / Math.PI
+  const info = { angle, roomA: p.aRange[1], roomB: p.bRange[1], sides: 1, kind: 'parallel' as const }
+  const prof = getProfile(s.profileId)
+  if (prof.kind !== 'board') return { ...info, part: null, problem: 'Välj en bräda, inte en skiva' }
+  if (angle < MIN_ANGLE || angle > MAX_ANGLE)
+    return { ...info, part: null, problem: `Snedslån ska luta ${MIN_ANGLE}–${MAX_ANGLE}° — ändra höjderna` }
+  const { flatIn, depth, w } = section(s.profileId, p.n1 - p.n0, s.turned)
+  const h = halfContact(w, gap, dl)
+  const fits = (pos: number, r: [number, number]) => pos - h >= r[0] - TOL && pos + h <= r[1] + TOL
+  if (!fits(s.a, p.aRange) || !fits(s.b, p.bRange))
+    return { ...info, part: null, problem: 'Räcker inte till — snedslån går förbi brädans ände' }
+
+  const PA = new Vector3()
+  PA.setComponent(p.l, p.l0 + s.a)
+  PA.setComponent(p.s, p.sA)
+  const PB = new Vector3()
+  PB.setComponent(p.l, p.l0 + s.b)
+  PB.setComponent(p.s, p.sB)
+  const len = PA.distanceTo(PB)
+  const D = PB.clone().sub(PA).normalize()
+  const N = unit(p.n)
+  // In-plane cross direction, chosen so the edge at local 0 is long at the A end (positive cut)
+  let C = N.clone().cross(D).normalize()
+  if (C.getComponent(p.s) * D.getComponent(p.s) > 0) C = C.negate()
+  const crossLocal: Axis = flatIn ? 1 : 2
+  const ex = D
+  let ey: Vector3
+  let ez: Vector3
+  if (crossLocal === 2) {
+    ez = C
+    ey = ez.clone().cross(ex)
+  } else {
+    ey = C
+    ez = ex.clone().cross(ey)
+  }
+  const { rotation, tilt } = splitTilt(ex, ey, ez, p.n)
+  // Origin: the long point at the A end, on the edge at local 0, centred across the plane
+  const t0 = ((w / 2) * C.getComponent(p.s)) / D.getComponent(p.s)
+  const origin = PA.clone().addScaledVector(D, t0).addScaledVector(C, -w / 2)
+  const depthDir = crossLocal === 2 ? ey : ez
+  const sign = Math.sign(depthDir.dot(N)) || 1
+  origin.setComponent(p.n, (p.n0 + p.n1) / 2 - (sign * depth) / 2)
+  const r1 = (x: number) => Math.round(x * 10) / 10
+  const cut = r1(90 - angle)
+  const plane = crossLocal === 2 ? 'face' : 'edge'
+  const part: Part = {
+    ...base,
+    profileId: s.profileId,
+    // Tip to tip: what to cut from the board
+    length: Math.round((len + (w * Math.abs(dl)) / gap) * 2) / 2,
+    width: undefined,
+    position: origin.toArray().map(r1) as Vec3,
+    rotation,
+    tilt,
+    ends: [
+      { plane, angle: cut },
+      { plane, angle: -cut },
+    ],
+    notches: undefined,
+    rip: undefined,
+    brace: { ...s, side: 0 },
+  }
+  return { ...info, part }
+}
+
 /** Which board's profile a new brace takes: the standing one, else B. */
 function sourceProfile(A: Part, B: Part): string {
   if (worldAxisOf(A.rotation, 0) === 1) return A.profileId
@@ -86,6 +257,8 @@ function sourceProfile(A: Part, B: Part): string {
 
 /** Starting settings: equal distances (45°), 300 mm or what fits. */
 export function defaultBrace(A: Part, B: Part, side = 0): BraceSettings | null {
+  const par = parallelSetup(A, B)
+  if (par) return defaultParallel(A, B, par)
   const sides = braceSides(A, B)
   const s = sides[side % Math.max(1, sides.length)]
   if (!s) return null
@@ -103,6 +276,8 @@ export interface BraceResult {
   roomA: number
   roomB: number
   sides: number
+  /** 'corner' = two boards meeting at a right angle; 'parallel' = two boards opposite each other */
+  kind?: BraceKind
 }
 
 /**
@@ -110,11 +285,13 @@ export interface BraceResult {
  * group … (kept). Returns `part: null` with a reason if it doesn't fit.
  */
 export function buildBrace(A: Part, B: Part, s: BraceSettings, base: Pick<Part, 'id' | 'name'> & Partial<Part>): BraceResult {
+  const par = parallelSetup(A, B)
+  if (par) return buildParallel(par, s, base)
   const sides = braceSides(A, B)
   const side = sides[s.side % Math.max(1, sides.length)]
   const angle = (Math.atan2(s.b, s.a) * 180) / Math.PI
-  if (!side) return { part: null, problem: 'Brädorna möts inte i ett rätt hörn', angle, roomA: 0, roomB: 0, sides: 0 }
-  const info = { angle, roomA: side.roomA, roomB: side.roomB, sides: sides.length }
+  if (!side) return { part: null, problem: NOT_BRACEABLE, angle, roomA: 0, roomB: 0, sides: 0 }
+  const info = { angle, roomA: side.roomA, roomB: side.roomB, sides: sides.length, kind: 'corner' as const }
   const prof = getProfile(s.profileId)
   if (prof.kind !== 'board') return { ...info, part: null, problem: 'Välj en bräda, inte en skiva' }
   if (s.a > side.roomA + TOL || s.b > side.roomB + TOL) return { ...info, part: null, problem: 'Räcker inte till — brädan är för kort' }

@@ -50,6 +50,7 @@ export function Catalog({ parts = true }: { parts?: boolean }) {
         eller på golvet. Tvärsnittet är låst — bara längden kan ändras. Skivor läggs med två tryck, hörn till hörn; deras
         tjocklek är låst men längd och bredd är fria.
       </Info>
+      <BraceButton />
       {BOARD_CATEGORIES.map((cat) => (
         <Category key={cat} cat={cat} />
       ))}
@@ -59,6 +60,26 @@ export function Catalog({ parts = true }: { parts?: boolean }) {
       ))}
       {parts && <PartList />}
     </div>
+  )
+}
+
+/** Snedslå from the Lägg till panel: pick two boards (or use the two selected) */
+function BraceButton() {
+  const snedsla = useStore((s) => s.snedsla)
+  const requestPanel = useStore((s) => s.requestPanel)
+  const hasBoards = useStore((s) => s.project.parts.filter((p) => !p.tilt && getProfile(p.profileId).kind === 'board').length >= 2)
+  if (!hasBoards) return null
+  return (
+    <button
+      className="scale-start"
+      onClick={() => {
+        requestPanel(false)
+        snedsla()
+      }}
+      title="En sned bräda mellan två brädor som står mittemot varandra, eller som möts i ett hörn"
+    >
+      ◢ Snedslå mellan två brädor
+    </button>
   )
 }
 

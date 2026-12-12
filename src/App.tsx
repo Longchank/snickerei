@@ -108,7 +108,7 @@ export function App() {
     if (st.screwFocus) st.focusScrew(null)
     if (st.jointMode) st.setJointMode(false)
     if (st.scaleMode) st.setScaleMode(false)
-    if (st.braceFrom) st.startBrace(null)
+    if (st.braceFrom !== null) st.startBrace(null)
     if (st.braceEdit) st.openBrace(null)
   }, [sheetOpen, mobile])
   // Snedsträva: the taps and the bar are in the view, so the panel closes
@@ -131,7 +131,7 @@ export function App() {
     if (phaseNow !== 'detaljer' && useStore.getState().jointMode) useStore.getState().setJointMode(false)
     if (phaseNow !== 'detaljer' && useStore.getState().scaleMode) useStore.getState().setScaleMode(false)
     const st = useStore.getState()
-    if (st.braceFrom) st.startBrace(null)
+    if (st.braceFrom !== null) st.startBrace(null)
     if (st.braceEdit && phaseNow !== 'skissa' && phaseNow !== 'detaljer') st.openBrace(null)
   }, [phaseNow])
   // A screw tapped in 3D: its bar is the window now

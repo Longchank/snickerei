@@ -891,7 +891,25 @@ comments in English).
   count for weight and **against wobble** in their plane (tilt about x →
   framåt–bakåt, about z → vänster–höger); not checked as beams/posts.
   Kapa lists it with both cuts. Not yet: screws in a brace, bracing
-  against tipping, placing material on a slanted face.
+  against tipping.
+  **Renamed Snedslå and reworked** (owner 2026-12-12: "I tap Snedslå; it
+  checks whether two boards are selected, else asks me to pick two; only
+  works if the boards are opposite each other"): store `snedsla()` — two
+  plain boards selected → `addBrace`; one → it's the first, asks for the
+  other; none → `braceFrom = ''` ("Tryck på den första brädan"), then
+  `braceTap` (part taps and the fuzzy miss-pick) takes the first, then the
+  second. Buttons: Lägg till (top of the catalog, "◢ Snedslå mellan två
+  brädor", ≥ 2 boards in the model), the Skissa action bar with 1–2 plain
+  boards, the Del panel. **Opposite boards** (`parallelSetup`, kind
+  'parallel'): two boards along the same axis, ≥ 40 mm apart along one
+  other axis and overlapping along the third (two legs, two rails), ≥ 80
+  mm side by side. `a`/`b` = where the brace's centre meets each inner
+  face, from the start of the side-by-side range ("Vid <board>"); default
+  low on A → high on B (≤ 60° from the floor); ends parallel cuts
+  (+θ / −θ, a parallelogram), `length` tip to tip; "Luta andra hållet"
+  swaps a/b; refuses past a board's end or outside 10–80°. The corner
+  kind (boards meeting at a right angle) still works the same. Pairs that
+  are neither get the notice `NOT_BRACEABLE`.
 - **Sned yta** (owner 2026-12-12: "kapa en planka i en viss grad, sen skruva fast mera material på den"; `src/lib/slope.ts`): placing (Lägg till) on an angled end cut. `slopeFaces(part)` = the angled end faces in world coords (centre, outward normal, tilt axis, slope length, width); `placeTap` asks `slopeFaceAt(part, normal)` first and then offers `placeOnSlope` = two options, "På den sneda ytan, längs lutningen" / "… tvärs lutningen" (`Placement.note`), centred on the face, lying flat on it, tilted via `splitTilt` (geometry.ts, shared with Snedsträva). The new board is a plain tilted part: it doesn't follow the post, and placing on a tilted board is refused ("Det går inte att bygga vidare på en sned bräda än"). Free-space numbers are hidden while a tilted part is selected.
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"

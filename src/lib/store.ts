@@ -30,7 +30,7 @@ import {
 import { mergePrices, supplierEntries } from './prices'
 import { describePlacement, floorTapTarget, placementOptions, worldAxisOf, placeOnFloor, reorientOptions, samePlacement, sheetBetween, type Placement, type SheetCorner } from './place'
 import { placeOnSlope, slopeFaceAt } from './slope'
-import { braceBoards, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
+import { braceBoards, buildBrace, defaultBrace, followBraces, remapBrace, braceKind, NOT_BRACEABLE } from './brace'
 import { DEFAULT_SNAP_TYPES } from './snap'
 import type {
   BraceSettings,
@@ -85,9 +85,13 @@ interface State {
   focusScrew: (f: { key: string; index: number } | null) => void
   /** Skala (Detaljer): taps pick the face of the selected part that grows, then where it ends */
   scaleMode: boolean
-  /** Snedsträva: the first board, waiting for a tap on the second */
+  /** Snedslå: the first board, waiting for a tap on the second ('' = waiting for the first) */
   braceFrom: string | null
   startBrace: (fromId: string | null) => void
+  /** The Snedslå button: two boards selected → brace them; one → ask for the other; none → ask for both */
+  snedsla: () => void
+  /** A tap on a board while picking boards for a Snedslå */
+  braceTap: (id: string) => void
   /** Add a brace between two boards (the bar opens for it) */
   addBrace: (aId: string, bId: string) => void
   /** The brace whose bar is open; `started` = its first change is already an undo step */
@@ -525,21 +529,47 @@ export const useStore = create<State>()(
         startBrace: (braceFrom) =>
           set({
             braceFrom,
-            ...(braceFrom
+            ...(braceFrom !== null
               ? { braceEdit: null, scaleMode: false, scaleFace: null, jointMode: false, jointDraft: null, screwFocus: null, moveMode: false, rotateMode: false, mirrorMode: false, measureMode: false, pendingPoint: null, placeProfile: null }
               : {}),
           }),
+        snedsla: () => {
+          const { selection, project } = get()
+          const boards = selection
+            .map((id) => project.parts.find((p) => p.id === id))
+            .filter((p): p is Part => !!p && getProfile(p.profileId).kind === 'board' && !p.tilt)
+          if (selection.length === 2 && boards.length === 2) return get().addBrace(boards[0].id, boards[1].id)
+          if (selection.length === 1 && boards.length === 1) return get().startBrace(boards[0].id)
+          set({ selection: [] })
+          get().startBrace('')
+        },
+        braceTap: (id) => {
+          const { braceFrom, project } = get()
+          const part = project.parts.find((p) => p.id === id)
+          if (braceFrom === null || !part) return
+          if (getProfile(part.profileId).kind !== 'board' || part.tilt) {
+            set({ notice: 'Välj en vanlig bräda — inte en skiva eller en sned bräda' })
+            return
+          }
+          if (braceFrom === '') {
+            set({ braceFrom: id, selection: [id] })
+            return
+          }
+          if (id === braceFrom) return
+          get().addBrace(braceFrom, id)
+        },
         addBrace: (aId, bId) => {
           const parts = get().project.parts
           let A = parts.find((p) => p.id === aId)
           let B = parts.find((p) => p.id === bId)
           if (!A || !B) return
-          // The standing board goes second, so "below the beam" is the first choice
-          if (worldAxisOf(A.rotation, 0) === 1) [A, B] = [B, A]
+          // Corner: the standing board goes second, so "below the beam" is the first choice
+          if (braceKind(A, B) === 'corner' && worldAxisOf(A.rotation, 0) === 1) [A, B] = [B, A]
           const s = defaultBrace(A, B)
-          const r = s && buildBrace(A, B, s, { id: uid(), name: 'Snedsträva' })
+          const r = s && buildBrace(A, B, s, { id: uid(), name: 'Snedslå' })
           if (!r?.part) {
-            set({ notice: r?.problem ?? 'Brädorna möts inte i ett rätt hörn. En snedsträva går mellan två brädor som möts i ett hörn.' })
+            // Keep the first board picked, so another tap can try a different second one
+            set({ notice: r?.problem ?? NOT_BRACEABLE })
             return
           }
           const part: Part = { ...r.part, groupId: A.groupId && A.groupId === B.groupId ? A.groupId : undefined }

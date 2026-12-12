@@ -77,7 +77,7 @@ function SinglePart({ part }: { part: Part }) {
             <Ic i={L.close} />
           </button>
         </div>
-        <p className="hint small tight">Snedsträva · kapas {cuts.join(' / ')} · längden mätt på långsidan</p>
+        <p className="hint small tight">Snedslå · kapas {cuts.join(' / ')} · längden mätt på långsidan</p>
         {part.brace ? (
           <button
             className="scale-start"
@@ -86,7 +86,7 @@ function SinglePart({ part }: { part: Part }) {
               requestPanel(false)
             }}
           >
-            ◢ Ändra snedsträvan
+            ◢ Ändra snedslån
           </button>
         ) : (
           <p className="hint small">Brädan den satt mot finns inte längre, så den går inte att ändra. Ta bort den och gör en ny.</p>
@@ -180,9 +180,9 @@ function SinglePart({ part }: { part: Part }) {
             startBrace(part.id)
             requestPanel(false)
           }}
-          title="En sned bräda mellan den här och en annan bräda den möter i ett hörn"
+          title="En sned bräda mellan den här och en bräda mittemot, eller en den möter i ett hörn"
         >
-          ◢ Snedsträva — tryck sedan på brädan den ska gå till
+          ◢ Snedslå — tryck sedan på den andra brädan
         </button>
       )}
       <Ends part={part} />

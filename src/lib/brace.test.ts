@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { braceSides, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
+import { braceKind, braceSides, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
 import { cutSetback } from './cuts'
 import { partBox, partQuat, partSize, toAxisBox } from './geometry'
 import { overlapsOf } from './joints'
@@ -127,5 +127,73 @@ describe('a brace follows its boards', () => {
   it('a copy braces the copied boards, or becomes a plain board without them', () => {
     expect(remapBrace(brace, new Map([['post', 'p2'], ['beam', 'b2']]))!.of).toEqual(['b2', 'p2'])
     expect(remapBrace(brace, new Map([['br', 'x']]))).toBeUndefined()
+  })
+})
+
+describe('snedslå between two boards opposite each other (owner 2026-12-12)', () => {
+  // Two legs 45×70 standing, 600 mm apart (x 0..45 and 645..690), 800 high, both z 0..70
+  const left = at('left', 'konstruktion-45x70', 800, UP, [0, 0, 0])
+  const right = at('right', 'konstruktion-45x70', 800, UP, [645, 0, 0])
+
+  it('is offered for parallel boards facing each other, not for boards side by side or apart in two ways', () => {
+    expect(braceKind(left, right)).toBe('parallel')
+    expect(braceKind(beam, post)).toBe('corner')
+    const touching = at('t', 'konstruktion-45x70', 800, UP, [45, 0, 0])
+    expect(braceKind(left, touching)).toBeNull()
+    const offset = at('o', 'konstruktion-45x70', 800, UP, [645, 0, 500])
+    expect(braceKind(left, offset)).toBeNull()
+  })
+
+  it('goes from low on one leg to high on the other, both ends cut flush against the inner faces', () => {
+    const s = defaultBrace(left, right)!
+    expect(s.a).toBeLessThan(s.b)
+    const r = buildBrace(left, right, s, base)
+    const p = r.part!
+    expect(r.kind).toBe('parallel')
+    const [a, b] = p.ends!.map((e) => e!.angle)
+    expect(a).toBeCloseTo(-b, 5)
+    expect(Math.abs(a)).toBeGreaterThan(10)
+    const [L, T, W] = partSize(p)
+    const crossAxis = p.ends![0]!.plane === 'face' ? 2 : 1
+    const span = [L, T, W][crossAxis]
+    const d = cutSetback(p, p.ends![0]!)
+    const edge = (x: number, c: number): Vec3 => (crossAxis === 2 ? [x, 0, c] : [x, c, 0])
+    // Every corner of both end cuts lies on a leg's inner face
+    expect(world(p, edge(0, 0))[0]).toBeCloseTo(45, 0)
+    expect(world(p, edge(d, span))[0]).toBeCloseTo(45, 0)
+    expect(world(p, edge(L, span))[0]).toBeCloseTo(645, 0)
+    expect(world(p, edge(L - d, 0))[0]).toBeCloseTo(645, 0)
+    // Centre of the ends at the chosen heights
+    expect((world(p, edge(0, 0))[1] + world(p, edge(d, span))[1]) / 2).toBeCloseTo(s.a, 0)
+    expect((world(p, edge(L, span))[1] + world(p, edge(L - d, 0))[1]) / 2).toBeCloseTo(s.b, 0)
+    // Within the legs' height, flush across the plane, no clash with the legs
+    const bb = box(p)
+    expect(bb.min[1]).toBeGreaterThanOrEqual(-0.5)
+    expect(bb.max[1]).toBeLessThanOrEqual(800.5)
+    expect(bb.min[2]).toBeCloseTo(0, 0)
+    expect(bb.max[2]).toBeCloseTo(70, 0)
+    expect(overlapsOf(p, [left, right])).toEqual([])
+  })
+
+  it('leans the other way when the heights swap; refuses past the end or too flat', () => {
+    const s = defaultBrace(left, right)!
+    const back = buildBrace(left, right, { ...s, a: s.b, b: s.a }, base).part!
+    // Starts high at the left leg's face, ends low at the right leg's
+    const [L] = partSize(back)
+    const startY = world(back, [0, 0, 0])[1]
+    const endY = world(back, [L, 0, 0])[1]
+    expect(world(back, [0, 0, 0])[0]).toBeCloseTo(45, 0)
+    expect(startY).toBeGreaterThan(endY + 300)
+    expect(overlapsOf(back, [left, right])).toEqual([])
+    expect(buildBrace(left, right, { ...s, b: 790 }, base).problem).toMatch(/förbi/)
+    expect(buildBrace(left, right, { ...s, a: 400, b: 420 }, base).problem).toMatch(/luta/)
+  })
+
+  it('follows the legs when one moves', () => {
+    const s = defaultBrace(left, right)!
+    const p = buildBrace(left, right, s, base).part!
+    const moved = { ...right, position: [right.position[0] + 100, right.position[1], right.position[2]] as Vec3 }
+    const after = followBraces([left, right, p], [left, moved, p])
+    expect(after[2].length).toBeGreaterThan(p.length)
   })
 })

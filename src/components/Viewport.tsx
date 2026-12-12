@@ -46,7 +46,7 @@ import { freeSpace, measureValue, otherBoxes, pickPoint, type FreeSpace } from '
 import { chooseSnaps, pointCandidates, SNAP_LABEL, snapMove, type SnapGuide } from '../lib/snap'
 import { activePrices, useStore, type SnapChoice } from '../lib/store'
 import { NumberField } from './NumberField'
-import { braceBoards, braceSides, buildBrace } from '../lib/brace'
+import { braceBoards, buildBrace } from '../lib/brace'
 import type { LegPlacement, MeasurePoint, Measurement, Part, SnapKind, Vec3 } from '../lib/types'
 
 /**
@@ -247,10 +247,9 @@ function PartMesh({ part, selected, register, tint }: { part: Part; selected: bo
             })
             return
           }
-          const braceFrom = useStore.getState().braceFrom
-          if (braceFrom) {
+          if (useStore.getState().braceFrom !== null) {
             e.stopPropagation()
-            if (part.id !== braceFrom) useStore.getState().addBrace(braceFrom, part.id)
+            useStore.getState().braceTap(part.id)
             return
           }
           if (measureMode) {
@@ -1206,10 +1205,11 @@ function ActionBar() {
   const frameSheetId =
     sheets.length === 1 && chosen.every((p) => p.id === sheets[0].id || p.frameOf === sheets[0].id) ? sheets[0].id : null
   const collisions = useMemo(() => selectionOverlaps(chosen, parts).length, [chosen, parts])
-  // Snedsträva: two boards meeting at a right angle; or change the one brace selected
-  const addBrace = useStore((s) => s.addBrace)
+  // Snedslå: one or two plain boards selected (the button checks them); or change the one brace selected
+  const snedsla = useStore((s) => s.snedsla)
   const openBrace = useStore((s) => s.openBrace)
-  const braceable = chosen.length === 2 && braceSides(chosen[0], chosen[1]).length > 0
+  const plainBoards = chosen.filter((p) => getProfile(p.profileId).kind === 'board' && !p.tilt)
+  const braceable = (chosen.length === 1 || chosen.length === 2) && plainBoards.length === chosen.length
   const oneBrace = chosen.length === 1 && chosen[0].brace ? chosen[0] : null
   // A brace turned or mirrored without its boards would come loose from them
   const loneBrace = chosen.some((p) => p.tilt && !p.brace?.of.every((id) => ids.has(id)))
@@ -1289,7 +1289,7 @@ function ActionBar() {
             className="act primary"
             onClick={() => setRotateMode(true)}
             disabled={loneBrace}
-            title={loneBrace ? 'En snedsträva vrids med brädorna den sitter mellan' : 'Vrid 90°'}
+            title={loneBrace ? 'En snedslå vrids med brädorna den sitter mellan' : 'Vrid 90°'}
           >
             <IconRotate />
             <span>Vrid</span>
@@ -1331,13 +1331,13 @@ function ActionBar() {
           </button>
         )}
         {braceable && (
-          <button className="switch-butt" onClick={() => addBrace(chosen[0].id, chosen[1].id)} title="En sned bräda mellan de två, med ändarna kapade så de ligger an">
-            ◢ Snedsträva mellan dem
+          <button className="switch-butt" onClick={snedsla} title="En sned bräda mellan två brädor som står mittemot varandra eller möts i ett hörn, ändarna kapade så de ligger an">
+            {chosen.length === 2 ? '◢ Snedslå mellan dem' : '◢ Snedslå — välj den andra brädan'}
           </button>
         )}
         {oneBrace && (
           <button className="switch-butt" onClick={() => openBrace(oneBrace.id)}>
-            ◢ Ändra snedsträvan
+            ◢ Ändra snedslån
           </button>
         )}
         {canReorient && !loneBrace && (
@@ -1944,22 +1944,25 @@ function ScaleBar() {
   )
 }
 
-/** Snedsträva, step 1: the first board is chosen, tap the second (from the Del panel) */
+/** Snedslå: waiting for the boards — first one, then the other */
 function BracePrompt() {
+  const braceFrom = useStore((s) => s.braceFrom)
   const from = useStore((s) => s.project.parts.find((p) => p.id === s.braceFrom))
   const startBrace = useStore((s) => s.startBrace)
-  if (!from) return null
+  if (braceFrom === null) return null
   return (
     <div className="measure-top place-top">
-      <div className="place-banner move-bar" role="toolbar" aria-label="Snedsträva">
-        <BarHead icon={<span aria-hidden>◢</span>} title="Snedsträva" hint="Tryck på brädan strävan ska gå till" onDone={() => startBrace(null)} />
-        <p className="bar-hint small">Från {from.name} · tryck på brädan strävan ska gå till</p>
+      <div className="place-banner move-bar" role="toolbar" aria-label="Snedslå">
+        <BarHead icon={<span aria-hidden>◢</span>} title="Snedslå" hint="Välj två brädor som står mittemot varandra, eller som möts i ett hörn" onDone={() => startBrace(null)} />
+        <p className="bar-hint small">
+          {from ? <>1. {from.name} · tryck på den andra brädan</> : 'Tryck på den första brädan'}
+        </p>
       </div>
     </div>
   )
 }
 
-/** Snedsträva: two distances from the inner corner (owner 2026-12-12), profile, side */
+/** Snedslå: two distances (from the inner corner, or heights on two opposite boards), profile, side */
 function BraceBar() {
   const be = useStore((s) => s.braceEdit)
   const parts = useStore((s) => s.project.parts)
@@ -1977,10 +1980,11 @@ function BraceBar() {
   const r = boards ? buildBrace(boards[0], boards[1], s, brace) : null
   const cuts = brace.ends?.map((e) => `${String(Math.round(Math.abs(e?.angle ?? 0) * 10) / 10).replace('.', ',')}°`) ?? []
   const steps = 10
+  const parallel = r?.kind === 'parallel'
   const field = (key: 'a' | 'b', name: string, room: number) => (
     <div className="brace-row">
       <span className="brace-name" title={name}>
-        Längs {name}
+        {parallel ? 'Vid' : 'Längs'} {name}
       </span>
       <button className="icon" onClick={() => applyBrace({ [key]: Math.max(10, s[key] - steps) })} aria-label={`${steps} mm kortare längs ${name}`}>
         <Ic i={L.minus} />
@@ -1993,8 +1997,17 @@ function BraceBar() {
   )
   return (
     <div className="measure-top place-top">
-      <div className="place-banner move-bar brace-bar" role="toolbar" aria-label="Snedsträva">
-        <BarHead icon={<span aria-hidden>◢</span>} title="Snedsträva" hint="Avstånd från det inre hörnet längs varje bräda, till strävans ytterkant" onDone={() => openBrace(null)} />
+      <div className="place-banner move-bar brace-bar" role="toolbar" aria-label="Snedslå">
+        <BarHead
+          icon={<span aria-hidden>◢</span>}
+          title="Snedslå"
+          hint={
+            parallel
+              ? 'Var snedslåns mitt möter varje bräda, räknat från där brädorna börjar bredvid varandra'
+              : 'Avstånd från det inre hörnet längs varje bräda, till snedslåns ytterkant'
+          }
+          onDone={() => openBrace(null)}
+        />
         {!boards || !r ? (
           <p className="bar-hint small">Brädorna den gick mellan finns inte längre.</p>
         ) : (
@@ -2012,8 +2025,13 @@ function BraceBar() {
               <button className="chip" onClick={() => applyBrace({ turned: !s.turned })} title="Vänd tvärsnittet ett kvarts varv">
                 <Ic i={L.otherDirection} /> Vänd
               </button>
+              {parallel && (
+                <button className="chip" onClick={() => applyBrace({ a: s.b, b: s.a })} title="Byt vilken ände som sitter högt">
+                  <Ic i={L.flipInPlace} /> Luta andra hållet
+                </button>
+              )}
               {r.sides > 1 && (
-                <button className="chip" onClick={() => applyBrace({ side: (s.side + 1) % r.sides })} title="Sätt strävan i ett annat hörn mellan brädorna">
+                <button className="chip" onClick={() => applyBrace({ side: (s.side + 1) % r.sides })} title="Sätt snedslån i ett annat hörn mellan brädorna">
                   <Ic i={L.flipInPlace} /> Andra sidan
                 </button>
               )}
@@ -2593,6 +2611,12 @@ export function Viewport({
         if (st.placeProfile && e.type === 'click') {
           const near = fuzzyPickRef.current?.(e.clientX, e.clientY, FUZZY_PX)
           if (near) st.placeTap(near)
+          return
+        }
+        // Snedslå: a tap next to a board picks it
+        if (st.braceFrom !== null && e.type === 'click') {
+          const near = fuzzyPickRef.current?.(e.clientX, e.clientY, FUZZY_PX)
+          if (near) st.braceTap(near.partId)
           return
         }
         // Moving: a tap next to a board moves the selection there
