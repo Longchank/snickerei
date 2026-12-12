@@ -78,7 +78,15 @@ comments in English).
   stretching, corners, screws, strength analysis, cut lists, frames). To
   plan before building: which tools keep working on angled parts, and
   how angles are entered on a phone (steps of e.g. 5°/15° + a number
-  field).
+  field). **Clarified 2026-12-12** (owner: "it's not really rotating but
+  matching between 2 boards, or cutting at an angle"): the real needs are
+  (1) **diagonal braces (snedsträvor) between two boards**, ends cut to
+  fit, and (2) **cutting a board at an angle and then screwing more
+  material onto the slanted face**. Angled end cuts already exist (Ändar,
+  Gering/Högkant 0–80°); what's missing is parts that lie at an angle.
+  Proposed: a Snedsträva tool + "place on the slanted face", with one
+  tilt angle in one plane per part (not full free rotation). Awaiting the
+  owner's choices before building.
 
 ## Later / parked ideas
 
