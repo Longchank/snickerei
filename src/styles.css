@@ -3622,3 +3622,16 @@ button.cut-main:hover:not(:disabled) {
 .brace-bar .warn-text {
   color: #b45309;
 }
+
+/* Snedslå's screw line: icon and text on one row */
+.brace-screws {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.brace-screws svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}

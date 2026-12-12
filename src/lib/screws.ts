@@ -24,8 +24,10 @@
  * - pilot bit ≈ the screw's core: about 0.6 × d in softwood, 0.75 × d in MDF
  * - pressure-treated wood → stainless A4 or C4-coated screws
  */
+import { Matrix4, Vector3 } from 'three'
 import { getProfile } from './catalog'
-import { partBox, toAxisBox, type AxisBox } from './geometry'
+import { cutSetback } from './cuts'
+import { partBox, partQuat, partSize, toAxisBox, type AxisBox } from './geometry'
 import { worldAxisOf } from './place'
 import type { Part, Vec3 } from './types'
 
@@ -228,14 +230,16 @@ function buildJoint(
   into: Part,
   c: { axis: Axis; box: AxisBox },
   edit: ScrewEdit | undefined,
+  brace?: BraceContact,
 ): Joint {
   const n = c.axis
   const alongLength = (p: Part) => getProfile(p.profileId).kind === 'board' && worldAxisOf(p.rotation, 0) === n
   const tb = boxes.get(through.id)!
   const ib = boxes.get(into.id)!
   const t = size(tb, n)
-  const depth = size(ib, n)
-  const endGrain = alongLength(into)
+  // Into a brace's angled end: the wood the screw meets, and end grain only when the cut is near square
+  const depth = brace ? brace.depth : size(ib, n)
+  const endGrain = brace ? brace.endGrain : alongLength(into)
   const throughProf = getProfile(through.profileId)
   const intoProf = getProfile(into.profileId)
   const sheet = throughProf.kind === 'sheet'
@@ -257,7 +261,15 @@ function buildJoint(
   const centre = AXES.map((x) => (c.box.min[x] + c.box.max[x]) / 2)
   const nearEnd = [through, into].some((p) => getProfile(p.profileId).kind === 'board' && !alongLength(p) && distToEnd(p, boxes.get(p.id)!, centre) < 10 * screw.d)
   const mdf = intoProf.category === 'mdf' || throughProf.category === 'mdf'
-  const reason = mdf ? 'MDF spricker lätt' : screw.d >= 8 ? 'grov skruv' : nearEnd ? 'nära änden — annars spricker det' : null
+  const reason = mdf
+    ? 'MDF spricker lätt'
+    : screw.d >= 8
+      ? 'grov skruv'
+      : brace
+        ? 'snett in i snedslåns ände — annars spricker den'
+        : nearEnd
+          ? 'nära änden — annars spricker det'
+          : null
   // Screw heads on the through part's outer face, spread over the contact
   const throughBelow = (tb.min[n] + tb.max[n]) / 2 < (ib.min[n] + ib.max[n]) / 2
   const face = throughBelow ? tb.min[n] : tb.max[n]
@@ -323,8 +335,90 @@ function buildJoint(
     depth,
     placed: !!placed,
     flip: !!edit?.flip,
-    canReverse: !endGrain,
+    canReverse: !endGrain && !brace,
   }
+}
+
+/**
+ * Where a brace (Snedslå) is screwed: at each end, through the board it
+ * meets (from the board's outside, owner 2026-11-24 "utifrån och in") into
+ * the brace's angled end. The end cut lies flat on the board's face, so
+ * the contact is an axis-aligned rectangle on that face. The screws go in
+ * one row near its deep side — the side the brace leans away to, where the
+ * line along the screw runs furthest through the brace before leaving it.
+ */
+export interface BraceContact {
+  board: Part
+  axis: Axis
+  box: AxisBox
+  /** Wood the screw meets in the brace, along the screw */
+  depth: number
+  endGrain: boolean
+}
+
+export function braceContacts(brace: Part, parts: Part[]): BraceContact[] {
+  if (!brace.brace || !brace.tilt || !brace.ends) return []
+  const boards = brace.brace.of.map((id) => parts.find((p) => p.id === id)).filter((p): p is Part => !!p && !p.tilt)
+  if (boards.length !== 2) return []
+  const [L, T, W] = partSize(brace)
+  const m = new Matrix4().compose(new Vector3(...brace.position), partQuat(brace), new Vector3(1, 1, 1))
+  const world = (x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(m)
+  const out: BraceContact[] = []
+  brace.ends.forEach((cut, k) => {
+    if (!cut) return
+    const crossZ = cut.plane === 'face'
+    const w = crossZ ? W : T
+    const deep = crossZ ? T : W
+    const d = cutSetback(brace, cut)
+    const atEnd = (crossV: number) => {
+      // Positive angles keep the edge at local 0 long, at either end
+      const long = (crossV === 0) === cut.angle > 0
+      return k === 0 ? (long ? 0 : d) : long ? L : L - d
+    }
+    const corners = [0, w].flatMap((cv) =>
+      [0, deep].map((dv) => (crossZ ? world(atEnd(cv), dv, cv) : world(atEnd(cv), cv, dv))),
+    )
+    const min = AXES.map((i) => Math.min(...corners.map((c) => c.getComponent(i)))) as Vec3
+    const max = AXES.map((i) => Math.max(...corners.map((c) => c.getComponent(i)))) as Vec3
+    const s = AXES.slice().sort((x, y) => max[x] - min[x] - (max[y] - min[y]))[0]
+    const plane = (min[s] + max[s]) / 2
+    // The board whose face is that plane
+    const board = boards
+      .map((b) => ({ b, box: boxOf(b) }))
+      .map(({ b, box }) => ({ b, box, off: Math.min(Math.abs(box.min[s] - plane), Math.abs(box.max[s] - plane)) }))
+      .sort((x, y) => x.off - y.off)[0]
+    if (!board || board.off > 2) return
+    // Along the brace, from this end inwards
+    const dirIn = world(1, 0, 0).sub(world(0, 0, 0)).multiplyScalar(k === 0 ? 1 : -1)
+    const sinCut = Math.sqrt(Math.max(0, 1 - dirIn.getComponent(s) ** 2))
+    if (sinCut < 0.05) return
+    const n = brace.tilt!.axis
+    const l = (3 - s - n) as Axis
+    // One row near the deep side of the contact (70–90 % of the way from the shallow side):
+    // the wood along the screw grows from nothing at the shallow side to w / sin at the deep one
+    const span = max[l] - min[l]
+    const boxMin = [...min] as Vec3
+    const boxMax = [...max] as Vec3
+    if (dirIn.getComponent(l) > 0) {
+      boxMin[l] = min[l] + 0.7 * span
+      boxMax[l] = min[l] + 0.9 * span
+    } else {
+      boxMin[l] = max[l] - 0.9 * span
+      boxMax[l] = max[l] - 0.7 * span
+    }
+    boxMin[s] = boxMax[s] = plane
+    const cutDeg = Math.abs(cut.angle)
+    out.push({
+      board: board.b,
+      axis: s,
+      box: { min: boxMin, max: boxMax },
+      // The row sits at ~80 % of the deepest line (w / sin): count on 75 % of it
+      depth: Math.round((0.75 * w) / sinCut),
+      // Near-square cuts meet the brace's end grain; steeper ones run mostly along it
+      endGrain: cutDeg < 30,
+    })
+  })
+  return out
 }
 
 /**
@@ -360,10 +454,19 @@ function manualContact(tb: AxisBox, ib: AxisBox): { axis: Axis; box: AxisBox } {
  * those added by hand. `all` = every suggestion too (the old behaviour).
  */
 export function screwJoints(parts: Part[], edits: Record<string, ScrewEdit> = {}, opts: { all?: boolean } = {}): Joint[] {
-  // A diagonal brace isn't axis-aligned: its contacts aren't box faces, so no screws are worked out for it (yet)
+  // A diagonal brace isn't axis-aligned: its contacts aren't box faces. Braces (Snedslå) get their
+  // own joints at each end (braceContacts); other tilted parts get none (yet)
+  const all = parts
   parts = parts.filter((p) => !p.tilt)
-  const boxes = new Map(parts.map((p) => [p.id, boxOf(p)]))
+  const boxes = new Map(all.map((p) => [p.id, boxOf(p)]))
   const out: Joint[] = []
+  for (const brace of all) {
+    for (const bc of braceContacts(brace, all)) {
+      const edit = edits[jointKey(bc.board, brace)]
+      if (!opts.all && !edit) continue
+      out.push(buildJoint(all, boxes, bc.board, brace, { axis: bc.axis, box: bc.box }, edit, bc))
+    }
+  }
   // Outer boxes: of each group (its own joints are screwed before assembly) and of the whole build
   const unionOf = (ps: Part[]): AxisBox | null =>
     ps.length

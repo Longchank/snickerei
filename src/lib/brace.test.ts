@@ -1,7 +1,8 @@
 import { Matrix4, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { braceKind, braceSides, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
-import { cutSetback } from './cuts'
+import { cutSetback, isCutAway } from './cuts'
+import { planScrews, screwClashes, screwJoints, screwLines } from './screws'
 import { partBox, partQuat, partSize, toAxisBox } from './geometry'
 import { overlapsOf } from './joints'
 import type { Part, Vec3 } from './types'
@@ -195,5 +196,51 @@ describe('snedslå between two boards opposite each other (owner 2026-12-12)', (
     const moved = { ...right, position: [right.position[0] + 100, right.position[1], right.position[2]] as Vec3 }
     const after = followBraces([left, right, p], [left, moved, p])
     expect(after[2].length).toBeGreaterThan(p.length)
+  })
+})
+
+describe('screws in a snedslå (owner 2026-12-12)', () => {
+  const left = at('left', 'konstruktion-45x70', 800, UP, [0, 0, 0])
+  const right = at('right', 'konstruktion-45x70', 800, UP, [645, 0, 0])
+  /** A world point inside the brace's wood (not outside its box, not cut away) */
+  function inBrace(p: Part, w: Vec3): boolean {
+    const m = new Matrix4().compose(new Vector3(...p.position), partQuat(p), new Vector3(1, 1, 1)).invert()
+    const l = new Vector3(...w).applyMatrix4(m).toArray() as Vec3
+    const s = partSize(p)
+    return l.every((v, i) => v > -0.5 && v < s[i] + 0.5) && !isCutAway(p, l)
+  }
+  const cases: [string, Part, Part][] = [
+    ['two legs opposite each other', left, right],
+    ['a post under a beam', beam, post],
+  ]
+  for (const [name, A, B] of cases)
+    it(`${name}: through each board from outside, every screw ends inside the brace`, () => {
+      const brace = buildBrace(A, B, defaultBrace(A, B)!, base).part!
+      const joints = screwJoints([A, B, brace], {}, { all: true }).filter((j) => j.into.id === 'br')
+      expect(joints.map((j) => j.through.id).sort()).toEqual([A.id, B.id].sort())
+      for (const j of joints) {
+        expect(j.into.id).toBe('br')
+        expect(j.count).toBeGreaterThanOrEqual(2)
+        expect(j.predrill).not.toBeNull()
+        expect(j.canReverse).toBe(false)
+        for (const line of screwLines(j)) {
+          // Starts on the board's outer face, crosses it, ends in the brace's wood
+          const tb = box(j.through)
+          const enter = line.a.map((v, i) => v + j.dir[i] * (j.t + 2)) as Vec3
+          expect(inBrace(brace, enter)).toBe(true)
+          expect(inBrace(brace, line.b)).toBe(true)
+          expect(tb.min.every((v, i) => line.a[i] >= v - 0.5 && line.a[i] <= tb.max[i] + 0.5)).toBe(true)
+        }
+      }
+      expect(screwClashes(joints)).toEqual([])
+    })
+
+  it('are opt-in like other joints, and "Fyll i" for the brace takes them in', () => {
+    const brace = buildBrace(left, right, defaultBrace(left, right)!, base).part!
+    const parts = [left, right, brace]
+    expect(screwJoints(parts, {})).toEqual([])
+    const plan = planScrews(parts, {}, [], new Set(['br']))
+    expect(Object.keys(plan).sort()).toEqual(['left|br', 'right|br'])
+    expect(screwJoints(parts, plan)).toHaveLength(2)
   })
 })

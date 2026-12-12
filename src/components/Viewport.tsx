@@ -2039,11 +2039,33 @@ function BraceBar() {
             <p className="bar-hint small">
               Lutar {Math.round(r.angle)}° · {String(brace.length).replace('.', ',')} mm · kapas {cuts.join(' / ')}
             </p>
+            <BraceScrews braceId={brace.id} />
             {be.problem && <p className="bar-hint small warn-text">⚠ {be.problem}</p>}
           </>
         )}
       </div>
     </div>
+  )
+}
+
+/** Screws in a brace: one through each board into the brace's ends (owner 2026-12-12) */
+function BraceScrews({ braceId }: { braceId: string }) {
+  const parts = useStore((s) => s.project.parts)
+  const edits = useStore((s) => s.project.screwEdits)
+  const fillScrews = useStore((s) => s.fillScrews)
+  const joints = useMemo(() => screwJoints(parts, edits ?? {}).filter((j) => j.into.id === braceId && j.count > 0), [parts, edits, braceId])
+  if (!joints.length)
+    return (
+      <button className="chip" onClick={() => fillScrews([braceId])} title="Två skruvar genom varje bräda in i snedslåns ändar, förslag efter tumregler">
+        <IconScrew /> Skruva fast snedslån
+      </button>
+    )
+  const n = joints.reduce((sum, j) => sum + j.count, 0)
+  const sizes = [...new Set(joints.map((j) => `${String(j.screw.d.toFixed(1)).replace('.', ',')}×${j.screw.length}`))].join(', ')
+  return (
+    <p className="bar-hint small brace-screws">
+      <IconScrew /> {n} skruv {sizes} · genom brädorna in i ändarna · förborra
+    </p>
   )
 }
 

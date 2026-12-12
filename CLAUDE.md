@@ -78,7 +78,8 @@ comments in English).
   between two boards — **done 2026-12-12**, see Snedsträva below; (2)
   cutting a board at an angle (already in Ändar, Gering/Högkant 0–80°)
   and **placing more material on the slanted face — done 2026-12-12**,
-  see Sned yta below. Next: screws into/through tilted parts (Ny fog).
+  see Sned yta below. Screws in a Snedslå done 2026-12-12; still none
+  for boards placed on a slanted face, and Ny fog ignores tilted parts.
 
 ## Later / parked ideas
 
@@ -910,6 +911,20 @@ comments in English).
   swaps a/b; refuses past a board's end or outside 10–80°. The corner
   kind (boards meeting at a right angle) still works the same. Pairs that
   are neither get the notice `NOT_BRACEABLE`.
+  **Screws in a Snedslå** (owner 2026-12-12): `braceContacts(brace,
+  parts)` (screws.ts) — per end, through the board it meets (from the
+  board's outside) into the brace's angled end, along the board face's
+  normal (so the joint is axis-aligned and uses `buildJoint`). The
+  contact = the end cut's rectangle on the board face; the screws sit in
+  one row at 70–90 % from its shallow side (the line along the screw runs
+  from 0 to w / sin(cut) through the brace), `depth` = 0.75·w/sin(cut),
+  end grain only for cuts < 30° from square, always "förborra", not
+  reversible. 45×70 legs 600 apart → 2 × 5,0×80 per end. Opt-in like
+  every joint (keys "<board>|<brace>"); `screwJoints` keeps every other
+  tilted part out. BraceBar: "Skruva fast snedslån" = `fillScrews([brace
+  id])`, then "4 skruv 5,0×80 · genom brädorna in i ändarna · förborra";
+  the screws show in Detaljer/Verkstad, Fogar, Inköp like the others.
+  Ny fog still ignores tilted parts.
 - **Sned yta** (owner 2026-12-12: "kapa en planka i en viss grad, sen skruva fast mera material på den"; `src/lib/slope.ts`): placing (Lägg till) on an angled end cut. `slopeFaces(part)` = the angled end faces in world coords (centre, outward normal, tilt axis, slope length, width); `placeTap` asks `slopeFaceAt(part, normal)` first and then offers `placeOnSlope` = two options, "På den sneda ytan, längs lutningen" / "… tvärs lutningen" (`Placement.note`), centred on the face, lying flat on it, tilted via `splitTilt` (geometry.ts, shared with Snedsträva). The new board is a plain tilted part: it doesn't follow the post, and placing on a tilted board is refused ("Det går inte att bygga vidare på en sned bräda än"). Free-space numbers are hidden while a tilted part is selected.
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
