@@ -30,6 +30,8 @@ export interface Placement {
   /** Name of the part the length was taken from, if any */
   lengthFrom?: string
   lengthReason?: 'fill' | 'span'
+  /** Own description (boards laid on a slanted face) */
+  note?: string
 }
 
 /** World axis a local axis points along after rotation */
@@ -288,6 +290,7 @@ export function placeOnFloor(profileId: string, hit: Vec3): Placement {
 /** "Vid änden · 1130 mm, spänner till Stolpe 2" */
 export function describePlacement(p: Placement): string {
   const len = `${Math.round(p.part.length)} mm`
+  if (p.note) return `${p.note} · ${len}`
   const why = p.lengthFrom
     ? p.lengthReason === 'span'
       ? `, spänner till ${p.lengthFrom}`

@@ -29,6 +29,7 @@ import {
 } from './joints'
 import { mergePrices, supplierEntries } from './prices'
 import { describePlacement, floorTapTarget, placementOptions, worldAxisOf, placeOnFloor, reorientOptions, samePlacement, sheetBetween, type Placement, type SheetCorner } from './place'
+import { placeOnSlope, slopeFaceAt } from './slope'
 import { braceBoards, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
 import { DEFAULT_SNAP_TYPES } from './snap'
 import type {
@@ -833,7 +834,13 @@ export const useStore = create<State>()(
           } else {
             const on = parts.find((p) => p.id === target.partId)
             if (!on) return
-            options = placementOptions(profileId, on, target.hit, target.normal, parts, target.missed)
+            // Lägg på sned yta: a tap on an angled end cut lays the board flat on it
+            const slope = slopeFaceAt(on, target.normal)
+            if (on.tilt) {
+              set({ placeNote: 'Det går inte att bygga vidare på en sned bräda än — tryck på en annan del' })
+              return
+            }
+            options = slope ? placeOnSlope(profileId, slope) : placementOptions(profileId, on, target.hit, target.normal, parts, target.missed)
           }
           const prof = getProfile(profileId)
           const part: Part = {

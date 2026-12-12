@@ -1019,7 +1019,9 @@ function Scene({ lastDrag, capturing }: { lastDrag: React.MutableRefObject<numbe
       {showDimensions && mode !== 'verkstad' && !scaleMode && !capturing && dimBox && (
         <Dimensions box={dimBox} offset={selBox ? 60 : 120} axes={dimAxes} label={dimLabel} />
       )}
-      {showDimensions && mode !== 'verkstad' && !capturing && !delta && <FreeSpaceLines spaces={spaces} />}
+      {showDimensions && mode !== 'verkstad' && !capturing && !delta && !selection.some((id) => parts.find((p) => p.id === id)?.tilt) && (
+        <FreeSpaceLines spaces={spaces} />
+      )}
       {!capturing && mode === 'detaljer' && !scaleMode && selection.length === 1 && !parts.find((p) => p.id === selection[0])?.tilt && (
         <EndLabels partId={selection[0]} />
       )}

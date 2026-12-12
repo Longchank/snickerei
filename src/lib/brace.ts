@@ -11,11 +11,11 @@
  * quarter-turn `rotation` plus a `tilt` about one world axis (the normal of
  * the plane), see `partQuat`.
  */
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { getProfile } from './catalog'
-import { partBox, toAxisBox, type AxisBox } from './geometry'
+import { partBox, splitTilt, toAxisBox, type AxisBox } from './geometry'
 import { worldAxisOf } from './place'
-import type { BraceSettings, Part, QuarterTurns, Vec3 } from './types'
+import type { BraceSettings, Part, Vec3 } from './types'
 
 type Axis = 0 | 1 | 2
 const TOL = 1
@@ -154,12 +154,7 @@ export function buildBrace(A: Part, B: Part, s: BraceSettings, base: Pick<Part, 
     ey = inward
     ez = ex.clone().cross(ey)
   }
-  const q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(ex, ey, ez))
-  // Split into a quarter-turn part and a tilt about the normal
-  const theta = Math.atan2(U.clone().cross(D).dot(N), U.dot(D))
-  const q0 = new Quaternion().setFromAxisAngle(N, -theta).multiply(q)
-  const e = new Euler().setFromQuaternion(q0, 'XYZ')
-  const rotation = [e.x, e.y, e.z].map((r) => (((Math.round(r / (Math.PI / 2)) % 4) + 4) % 4)) as QuarterTurns
+  const { rotation, tilt } = splitTilt(ex, ey, ez, side.n)
   // Origin: the outer edge's end on board B, centred across the overlap
   const depthDir = crossLocal === 2 ? ey : ez
   const sign = Math.sign(depthDir.dot(N)) || 1
@@ -175,7 +170,7 @@ export function buildBrace(A: Part, B: Part, s: BraceSettings, base: Pick<Part, 
     width: undefined,
     position: origin.toArray().map(r1) as Vec3,
     rotation,
-    tilt: { axis: side.n, deg: Math.round(((theta * 180) / Math.PI) * 1000) / 1000 },
+    tilt,
     ends: [
       { plane, angle: r1((Math.atan2(s.b, s.a) * 180) / Math.PI) },
       { plane, angle: r1((Math.atan2(s.a, s.b) * 180) / Math.PI) },

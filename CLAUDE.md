@@ -77,9 +77,8 @@ comments in English).
   between 2 boards, or cutting at an angle"). Needs: (1) diagonal braces
   between two boards — **done 2026-12-12**, see Snedsträva below; (2)
   cutting a board at an angle (already in Ändar, Gering/Högkant 0–80°)
-  and **placing more material on the slanted face — not built yet**.
-
-## Later / parked ideas
+  and **placing more material on the slanted face — done 2026-12-12**,
+  see Sned yta below. Next: screws into/through tilted parts (Ny fog).
 
 ## Later / parked ideas
 
@@ -893,6 +892,7 @@ comments in English).
   framåt–bakåt, about z → vänster–höger); not checked as beams/posts.
   Kapa lists it with both cuts. Not yet: screws in a brace, bracing
   against tipping, placing material on a slanted face.
+- **Sned yta** (owner 2026-12-12: "kapa en planka i en viss grad, sen skruva fast mera material på den"; `src/lib/slope.ts`): placing (Lägg till) on an angled end cut. `slopeFaces(part)` = the angled end faces in world coords (centre, outward normal, tilt axis, slope length, width); `placeTap` asks `slopeFaceAt(part, normal)` first and then offers `placeOnSlope` = two options, "På den sneda ytan, längs lutningen" / "… tvärs lutningen" (`Placement.note`), centred on the face, lying flat on it, tilted via `splitTilt` (geometry.ts, shared with Snedsträva). The new board is a plain tilted part: it doesn't follow the post, and placing on a tilted board is refused ("Det går inte att bygga vidare på en sned bräda än"). Free-space numbers are hidden while a tilted part is selected.
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
   in the Del panel (under the header) → `scaleMode` (store, not

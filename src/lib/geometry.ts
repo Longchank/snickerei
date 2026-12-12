@@ -20,6 +20,32 @@ export function partQuat(part: Part): Quaternion {
   return new Quaternion().setFromAxisAngle(axis, (part.tilt.deg * Math.PI) / 180).multiply(q)
 }
 
+/**
+ * A part whose local axes point along ex, ey, ez (world unit vectors, right-handed),
+ * where the tilt is about world axis `axis` (ex and one of ey/ez lie across it):
+ * split into quarter turns plus a tilt of at most ±45°.
+ */
+export function splitTilt(ex: Vector3, ey: Vector3, ez: Vector3, axis: 0 | 1 | 2): Pick<Part, 'rotation' | 'tilt'> {
+  const N = new Vector3(axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0)
+  const q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(ex, ey, ez))
+  // A local axis lying across the tilt axis, and the axis-aligned direction closest to it
+  const V = [ex, ey, ez].reduce((m, v) => (Math.abs(v.dot(N)) < Math.abs(m.dot(N)) ? v : m))
+  let U = new Vector3()
+  let best = -Infinity
+  for (const i of [0, 1, 2])
+    for (const s of [1, -1]) {
+      if (i === axis) continue
+      const v = new Vector3(i === 0 ? s : 0, i === 1 ? s : 0, i === 2 ? s : 0)
+      if (v.dot(V) > best) [best, U] = [v.dot(V), v]
+    }
+  const theta = Math.atan2(U.clone().cross(V).dot(N), U.dot(V))
+  const q0 = new Quaternion().setFromAxisAngle(N, -theta).multiply(q)
+  const e = new Euler().setFromQuaternion(q0, 'XYZ')
+  const rotation = [e.x, e.y, e.z].map((r) => (((Math.round(r / (Math.PI / 2)) % 4) + 4) % 4)) as QuarterTurns
+  const deg = Math.round(((theta * 180) / Math.PI) * 1000) / 1000
+  return { rotation, tilt: deg ? { axis, deg } : undefined }
+}
+
 /** World-space axis-aligned bounding box of a part. */
 export function partBox(part: Part): Box3 {
   const [l, t, w] = partSize(part)
