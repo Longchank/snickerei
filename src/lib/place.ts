@@ -214,6 +214,7 @@ export function placeOnPart(
 export function floorTapTarget(hit: Vec3, parts: Part[], margin = 60): { part: Part; hit: Vec3 } | null {
   let best: { part: Part; hit: Vec3; d: number } | null = null
   for (const part of parts) {
+    if (part.tilt) continue
     const b = toAxisBox(partBox(part))
     if (b.min[1] > 1) continue
     const dx = Math.max(b.min[0] - hit[0], 0, hit[0] - b.max[0])
@@ -311,8 +312,9 @@ export function contactOf(board: Part, parts: Part[]): { target: Part; hit: Vec3
   const b = toAxisBox(partBox(board))
   const length = worldAxisOf(board.rotation, 0)
   let best: { target: Part; hit: Vec3; normal: Vec3; score: number } | null = null
+  if (board.tilt) return null
   for (const q of parts) {
-    if (q.id === board.id || (board.rip && q.rip?.id === board.rip.id)) continue
+    if (q.id === board.id || q.tilt || (board.rip && q.rip?.id === board.rip.id)) continue
     const t = toAxisBox(partBox(q))
     for (const a of AXES) {
       for (const sign of [1, -1] as const) {

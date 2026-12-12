@@ -78,6 +78,25 @@ export interface Part {
    * relative to the part's length. Absent = any direction.
    */
   grain?: 'length' | 'width'
+  /**
+   * Not axis-aligned: an extra turn of `deg` degrees about world axis `axis`,
+   * through the part's origin, after `rotation`. Only diagonal braces have it.
+   */
+  tilt?: { axis: 0 | 1 | 2; deg: number }
+  /** A diagonal brace (snedsträva): how it was made, so it can be changed */
+  brace?: BraceSettings
+}
+
+/** Snedsträva settings: between boards `of` [A, B], `a`/`b` mm from the inner corner along each. */
+export interface BraceSettings {
+  of: [string, string]
+  a: number
+  b: number
+  /** Which inner corner (index into braceSides) */
+  side: number
+  profileId: string
+  /** Turn the section a quarter: the other face against the plane */
+  turned?: boolean
 }
 
 /**

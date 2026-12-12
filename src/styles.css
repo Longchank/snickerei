@@ -3597,3 +3597,28 @@ button.cut-main:hover:not(:disabled) {
   width: 100%;
   box-sizing: border-box;
 }
+
+/* Snedsträva bar: one row per distance (name · − [mm] +), then profile / turn / side */
+.brace-bar .brace-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.brace-bar .brace-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.brace-bar .brace-row input {
+  width: 84px;
+}
+.brace-bar .brace-row select {
+  min-height: 40px;
+}
+.brace-bar .warn-text {
+  color: #b45309;
+}

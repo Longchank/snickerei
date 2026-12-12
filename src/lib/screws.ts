@@ -360,6 +360,8 @@ function manualContact(tb: AxisBox, ib: AxisBox): { axis: Axis; box: AxisBox } {
  * those added by hand. `all` = every suggestion too (the old behaviour).
  */
 export function screwJoints(parts: Part[], edits: Record<string, ScrewEdit> = {}, opts: { all?: boolean } = {}): Joint[] {
+  // A diagonal brace isn't axis-aligned: its contacts aren't box faces, so no screws are worked out for it (yet)
+  parts = parts.filter((p) => !p.tilt)
   const boxes = new Map(parts.map((p) => [p.id, boxOf(p)]))
   const out: Joint[] = []
   // Outer boxes: of each group (its own joints are screwed before assembly) and of the whole build
@@ -533,6 +535,7 @@ export function planJoint(
   normal: Vec3,
   opts: { anchor?: JointAnchor; count?: number; flip?: boolean; d?: number; length?: number } = {},
 ): JointPlan | null {
+  parts = parts.filter((p) => !p.tilt) // braces: see screwJoints
   const through = parts.find((p) => p.id === throughId)
   if (!through) return null
   const n = AXES.reduce((m, i) => (Math.abs(normal[i]) > Math.abs(normal[m]) ? i : m), 0 as Axis)

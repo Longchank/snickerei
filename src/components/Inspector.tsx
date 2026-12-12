@@ -55,6 +55,45 @@ function SinglePart({ part }: { part: Part }) {
   const group = useStore((s) => s.project.groups.find((g) => g.id === part.groupId))
   const prof = getProfile(part.profileId)
   const sheetSizes = useSheetSizes(prof)
+  const startBrace = useStore((s) => s.startBrace)
+  const openBrace = useStore((s) => s.openBrace)
+  // A diagonal brace: its length and end cuts come from the two boards it sits between
+  if (part.tilt) {
+    const cuts = (part.ends ?? []).map((e) => `${String(Math.round(Math.abs(e?.angle ?? 0) * 10) / 10).replace('.', ',')}°`)
+    return (
+      <div className="inspector">
+        <div className="inspector-head dim-head">
+          <div className="dim-line" aria-label="Mått">
+            <strong>{prof.name}</strong>
+            <span className="dim-x">×</span>
+            <span>{String(part.length).replace('.', ',')} mm</span>
+          </div>
+          {group && (
+            <button className="chip group-chip" onClick={() => select(parts.filter((p) => p.groupId === group.id).map((p) => p.id))}>
+              <Ic i={L.group} /> {group.name}
+            </button>
+          )}
+          <button className="icon" onClick={clearSelection} aria-label="Avmarkera">
+            <Ic i={L.close} />
+          </button>
+        </div>
+        <p className="hint small tight">Snedsträva · kapas {cuts.join(' / ')} · längden mätt på långsidan</p>
+        {part.brace ? (
+          <button
+            className="scale-start"
+            onClick={() => {
+              openBrace(part.id)
+              requestPanel(false)
+            }}
+          >
+            ◢ Ändra snedsträvan
+          </button>
+        ) : (
+          <p className="hint small">Brädan den satt mot finns inte längre, så den går inte att ändra. Ta bort den och gör en ny.</p>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="inspector">
@@ -134,6 +173,18 @@ function SinglePart({ part }: { part: Part }) {
       >
         ⇔ Extrudera — dra ut en ände till en annan del
       </button>
+      {prof.kind === 'board' && (
+        <button
+          className="scale-start"
+          onClick={() => {
+            startBrace(part.id)
+            requestPanel(false)
+          }}
+          title="En sned bräda mellan den här och en annan bräda den möter i ett hörn"
+        >
+          ◢ Snedsträva — tryck sedan på brädan den ska gå till
+        </button>
+      )}
       <Ends part={part} />
       <Joints part={part} />
       {/* Sheets aren't ripped into French cleats (owner 2026-11-24) */}

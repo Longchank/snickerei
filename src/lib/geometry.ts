@@ -11,14 +11,19 @@ export function eulerOf(rot: QuarterTurns): Euler {
   return new Euler(rot[0] * (Math.PI / 2), rot[1] * (Math.PI / 2), rot[2] * (Math.PI / 2), 'XYZ')
 }
 
+/** The part's full orientation: its quarter turns, then any tilt (braces). */
+export function partQuat(part: Part): Quaternion {
+  const q = new Quaternion().setFromEuler(eulerOf(part.rotation))
+  if (!part.tilt?.deg) return q
+  const n = part.tilt.axis
+  const axis = new Vector3(n === 0 ? 1 : 0, n === 1 ? 1 : 0, n === 2 ? 1 : 0)
+  return new Quaternion().setFromAxisAngle(axis, (part.tilt.deg * Math.PI) / 180).multiply(q)
+}
+
 /** World-space axis-aligned bounding box of a part. */
 export function partBox(part: Part): Box3 {
   const [l, t, w] = partSize(part)
-  const m = new Matrix4().compose(
-    new Vector3(...part.position),
-    new Quaternion().setFromEuler(eulerOf(part.rotation)),
-    new Vector3(1, 1, 1),
-  )
+  const m = new Matrix4().compose(new Vector3(...part.position), partQuat(part), new Vector3(1, 1, 1))
   const box = new Box3(new Vector3(0, 0, 0), new Vector3(l, t, w)).applyMatrix4(m)
   // Remove floating-point noise from the 90° rotations
   box.min.set(round(box.min.x), round(box.min.y), round(box.min.z))

@@ -23,7 +23,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getProfile, hasGrain, PROFILES, shortName } from '../lib/catalog'
-import { eulerOf, partBox, partSize, round, toAxisBox, type AxisBox } from '../lib/geometry'
+import { partBox, partQuat, partSize, round, toAxisBox, type AxisBox } from '../lib/geometry'
 import { cutters, type Cutter } from '../lib/cuts'
 import { AXIS_BOARDS, iconThrough, switchButtJoints } from '../lib/corner'
 import { endName, endPoint } from '../lib/ends'
@@ -46,6 +46,7 @@ import { freeSpace, measureValue, otherBoxes, pickPoint, type FreeSpace } from '
 import { chooseSnaps, pointCandidates, SNAP_LABEL, snapMove, type SnapGuide } from '../lib/snap'
 import { activePrices, useStore, type SnapChoice } from '../lib/store'
 import { NumberField } from './NumberField'
+import { braceBoards, braceSides, buildBrace } from '../lib/brace'
 import type { LegPlacement, MeasurePoint, Measurement, Part, SnapKind, Vec3 } from '../lib/types'
 
 /**
@@ -219,12 +220,12 @@ function PartMesh({ part, selected, register, tint }: { part: Part; selected: bo
   const key = `${size.join('x')}|${JSON.stringify([part.notches, part.ends, part.rip])}`
   const geometry = useMemo(() => partGeometry(part, size), [key])
   useEffect(() => () => geometry.dispose(), [geometry])
-  const rotation = useMemo(() => eulerOf(part.rotation), [part.rotation])
+  const quaternion = useMemo(() => partQuat(part), [part.rotation, part.tilt])
   const [hovered, setHovered] = useState(false)
   const grainMap = useGrainTexture(part, size)
 
   return (
-    <group ref={ref} position={part.position} rotation={rotation}>
+    <group ref={ref} position={part.position} quaternion={quaternion}>
       <mesh
         geometry={geometry}
         userData={{ partId: part.id }}
@@ -244,6 +245,12 @@ function PartMesh({ part, selected, register, tint }: { part: Part; selected: bo
               normal: n.toArray() as Vec3,
               snapped: !!snap && snap.snap !== 'face',
             })
+            return
+          }
+          const braceFrom = useStore.getState().braceFrom
+          if (braceFrom) {
+            e.stopPropagation()
+            if (part.id !== braceFrom) useStore.getState().addBrace(braceFrom, part.id)
             return
           }
           if (measureMode) {
@@ -959,7 +966,7 @@ function Scene({ lastDrag, capturing }: { lastDrag: React.MutableRefObject<numbe
   // One board: only its length; one sheet: length and width; else all three
   const single = selection.length === 1 ? parts.find((p) => p.id === selection[0]) : undefined
   const dimAxes: (0 | 1 | 2)[] | null = single
-    ? ([0, 1, 2] as const).filter((a) => freeSizeAlong(single, a) !== null)
+    ? ([0, 1, 2] as const).filter((a) => !single.tilt && freeSizeAlong(single, a) !== null)
     : null
   const dimLabel = single ? (a: 0 | 1 | 2) => (freeSizeAlong(single, a) === 'width' ? 'Bredd' : 'Längd') : undefined
 
@@ -1013,7 +1020,9 @@ function Scene({ lastDrag, capturing }: { lastDrag: React.MutableRefObject<numbe
         <Dimensions box={dimBox} offset={selBox ? 60 : 120} axes={dimAxes} label={dimLabel} />
       )}
       {showDimensions && mode !== 'verkstad' && !capturing && !delta && <FreeSpaceLines spaces={spaces} />}
-      {!capturing && mode === 'detaljer' && !scaleMode && selection.length === 1 && <EndLabels partId={selection[0]} />}
+      {!capturing && mode === 'detaljer' && !scaleMode && selection.length === 1 && !parts.find((p) => p.id === selection[0])?.tilt && (
+        <EndLabels partId={selection[0]} />
+      )}
       {!capturing && mode === 'handla' && <CheckMarkers shown={shownIds} />}
       {!capturing && (screwView || mode === 'detaljer' || mode === 'verkstad') && <ScrewDots parts={parts} shown={shownParts} />}
       {!capturing && mode === 'detaljer' && <JointPreview />}
@@ -1195,6 +1204,13 @@ function ActionBar() {
   const frameSheetId =
     sheets.length === 1 && chosen.every((p) => p.id === sheets[0].id || p.frameOf === sheets[0].id) ? sheets[0].id : null
   const collisions = useMemo(() => selectionOverlaps(chosen, parts).length, [chosen, parts])
+  // Snedsträva: two boards meeting at a right angle; or change the one brace selected
+  const addBrace = useStore((s) => s.addBrace)
+  const openBrace = useStore((s) => s.openBrace)
+  const braceable = chosen.length === 2 && braceSides(chosen[0], chosen[1]).length > 0
+  const oneBrace = chosen.length === 1 && chosen[0].brace ? chosen[0] : null
+  // A brace turned or mirrored without its boards would come loose from them
+  const loneBrace = chosen.some((p) => p.tilt && !p.brace?.of.every((id) => ids.has(id)))
   // Select by type: all parts like these (that can be seen and aren't locked)
   const projectGroups = useStore((s) => s.project.groups)
   const activeStep = useStore((s) => s.activeStep)
@@ -1267,11 +1283,16 @@ function ActionBar() {
             <IconMove />
             <span>Flytta</span>
           </button>
-          <button className="act primary" onClick={() => setRotateMode(true)} title="Vrid 90°">
+          <button
+            className="act primary"
+            onClick={() => setRotateMode(true)}
+            disabled={loneBrace}
+            title={loneBrace ? 'En snedsträva vrids med brädorna den sitter mellan' : 'Vrid 90°'}
+          >
             <IconRotate />
             <span>Vrid</span>
           </button>
-          {advanced && (
+          {advanced && !loneBrace && (
             <button className="act" onClick={() => setMirrorMode(true)} title="Spegelkopia eller vänd på plats">
               <IconMirror />
               <span>Spegla</span>
@@ -1307,7 +1328,17 @@ function ActionBar() {
             {parts.find((p) => p.id === frameSheetId)?.frame ? '▦ Ändra ramen under skivan' : '▦ Bygg ram under skivan'}
           </button>
         )}
-        {canReorient && (
+        {braceable && (
+          <button className="switch-butt" onClick={() => addBrace(chosen[0].id, chosen[1].id)} title="En sned bräda mellan de två, med ändarna kapade så de ligger an">
+            ◢ Snedsträva mellan dem
+          </button>
+        )}
+        {oneBrace && (
+          <button className="switch-butt" onClick={() => openBrace(oneBrace.id)}>
+            ◢ Ändra snedsträvan
+          </button>
+        )}
+        {canReorient && !loneBrace && (
           <button className="switch-butt" onClick={reorientSelection} title="Prova nästa sätt att sätta brädan där den sitter">
             <Ic i={L.otherDirection} /> Annan riktning
           </button>
@@ -1911,6 +1942,91 @@ function ScaleBar() {
   )
 }
 
+/** Snedsträva, step 1: the first board is chosen, tap the second (from the Del panel) */
+function BracePrompt() {
+  const from = useStore((s) => s.project.parts.find((p) => p.id === s.braceFrom))
+  const startBrace = useStore((s) => s.startBrace)
+  if (!from) return null
+  return (
+    <div className="measure-top place-top">
+      <div className="place-banner move-bar" role="toolbar" aria-label="Snedsträva">
+        <BarHead icon={<span aria-hidden>◢</span>} title="Snedsträva" hint="Tryck på brädan strävan ska gå till" onDone={() => startBrace(null)} />
+        <p className="bar-hint small">Från {from.name} · tryck på brädan strävan ska gå till</p>
+      </div>
+    </div>
+  )
+}
+
+/** Snedsträva: two distances from the inner corner (owner 2026-12-12), profile, side */
+function BraceBar() {
+  const be = useStore((s) => s.braceEdit)
+  const parts = useStore((s) => s.project.parts)
+  const applyBrace = useStore((s) => s.applyBrace)
+  const openBrace = useStore((s) => s.openBrace)
+  const brace = be ? parts.find((p) => p.id === be.id) : undefined
+  const boards = brace ? braceBoards(brace, parts) : null
+  // Undone or removed: the bar goes with it
+  const gone = !!be && !brace?.brace
+  useEffect(() => {
+    if (gone) openBrace(null)
+  }, [gone, openBrace])
+  if (!be || !brace?.brace) return null
+  const s = brace.brace
+  const r = boards ? buildBrace(boards[0], boards[1], s, brace) : null
+  const cuts = brace.ends?.map((e) => `${String(Math.round(Math.abs(e?.angle ?? 0) * 10) / 10).replace('.', ',')}°`) ?? []
+  const steps = 10
+  const field = (key: 'a' | 'b', name: string, room: number) => (
+    <div className="brace-row">
+      <span className="brace-name" title={name}>
+        Längs {name}
+      </span>
+      <button className="icon" onClick={() => applyBrace({ [key]: Math.max(10, s[key] - steps) })} aria-label={`${steps} mm kortare längs ${name}`}>
+        <Ic i={L.minus} />
+      </button>
+      <NumberField value={s[key]} min={10} suffix="mm" onCommit={(v) => applyBrace({ [key]: Math.round(v) })} />
+      <button className="icon" onClick={() => applyBrace({ [key]: s[key] + steps })} aria-label={`${steps} mm längre längs ${name}`} disabled={s[key] + steps > room}>
+        <Ic i={L.plus} />
+      </button>
+    </div>
+  )
+  return (
+    <div className="measure-top place-top">
+      <div className="place-banner move-bar brace-bar" role="toolbar" aria-label="Snedsträva">
+        <BarHead icon={<span aria-hidden>◢</span>} title="Snedsträva" hint="Avstånd från det inre hörnet längs varje bräda, till strävans ytterkant" onDone={() => openBrace(null)} />
+        {!boards || !r ? (
+          <p className="bar-hint small">Brädorna den gick mellan finns inte längre.</p>
+        ) : (
+          <>
+            {field('a', boards[0].name, r.roomA)}
+            {field('b', boards[1].name, r.roomB)}
+            <div className="brace-row">
+              <select aria-label="Profil" value={s.profileId} onChange={(e) => applyBrace({ profileId: e.target.value })}>
+                {FRAME_PROFILES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {shortName(p).replace('x', '×')}
+                  </option>
+                ))}
+              </select>
+              <button className="chip" onClick={() => applyBrace({ turned: !s.turned })} title="Vänd tvärsnittet ett kvarts varv">
+                <Ic i={L.otherDirection} /> Vänd
+              </button>
+              {r.sides > 1 && (
+                <button className="chip" onClick={() => applyBrace({ side: (s.side + 1) % r.sides })} title="Sätt strävan i ett annat hörn mellan brädorna">
+                  <Ic i={L.flipInPlace} /> Andra sidan
+                </button>
+              )}
+            </div>
+            <p className="bar-hint small">
+              Lutar {Math.round(r.angle)}° · {String(brace.length).replace('.', ',')} mm · kapas {cuts.join(' / ')}
+            </p>
+            {be.problem && <p className="bar-hint small warn-text">⚠ {be.problem}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 const FRAME_PROFILES = PROFILES.filter(
   (p) => p.kind === 'board' && (p.category === 'konstruktion' || (p.category === 'hyvlat' && p.thickness >= 28)),
 )
@@ -2412,11 +2528,12 @@ export function Viewport({
   const count = useStore((s) => s.selection.length)
   const lastDrag = useRef(0)
   const framing = useStore((s) => s.frameSheet !== null)
+  const bracing = useStore((s) => s.braceEdit !== null || s.braceFrom !== null)
   const parts = useStore((s) => s.project.parts)
   const groups = useStore((s) => s.project.groups)
   const steps = useMemo(() => buildSteps(parts, groups), [parts, groups])
   const activeStep = useStore((s) => s.activeStep)
-  const showActions = mode === 'skissa' && count > 0 && !placeProfile && !measureMode && !moveMode && !rotateMode && !mirrorMode && !framing
+  const showActions = mode === 'skissa' && count > 0 && !placeProfile && !measureMode && !moveMode && !rotateMode && !mirrorMode && !framing && !bracing
 
   return (
     <>
@@ -2446,6 +2563,8 @@ export function Viewport({
     {mode === 'detaljer' && <JointEditBar />}
     {mode === 'detaljer' && <JointBar />}
     {mode === 'detaljer' && <ScaleBar />}
+    <BracePrompt />
+    <BraceBar />
     {framing && <FrameBar />}
     {showActions && <ActionBar />}
     {measureMode && (

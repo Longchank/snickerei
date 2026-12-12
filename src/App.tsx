@@ -108,7 +108,14 @@ export function App() {
     if (st.screwFocus) st.focusScrew(null)
     if (st.jointMode) st.setJointMode(false)
     if (st.scaleMode) st.setScaleMode(false)
+    if (st.braceFrom) st.startBrace(null)
+    if (st.braceEdit) st.openBrace(null)
   }, [sheetOpen, mobile])
+  // Snedsträva: the taps and the bar are in the view, so the panel closes
+  const bracing = useStore((s) => s.braceFrom !== null || s.braceEdit !== null)
+  useEffect(() => {
+    if (bracing && mobile) setSheetOpen(false)
+  }, [bracing, mobile])
   // Skala: taps go to the model, so the panel closes; leaving Detaljer ends it
   const scaleMode = useStore((s) => s.scaleMode)
   useEffect(() => {
@@ -123,6 +130,9 @@ export function App() {
   useEffect(() => {
     if (phaseNow !== 'detaljer' && useStore.getState().jointMode) useStore.getState().setJointMode(false)
     if (phaseNow !== 'detaljer' && useStore.getState().scaleMode) useStore.getState().setScaleMode(false)
+    const st = useStore.getState()
+    if (st.braceFrom) st.startBrace(null)
+    if (st.braceEdit && phaseNow !== 'skissa' && phaseNow !== 'detaljer') st.openBrace(null)
   }, [phaseNow])
   // A screw tapped in 3D: its bar is the window now
   const screwFocus = useStore((s) => s.screwFocus)

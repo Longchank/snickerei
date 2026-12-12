@@ -72,21 +72,14 @@ comments in English).
 
 ## Todo (owner, 2026-12-10)
 
-- **Free rotation instead of 90° steps** (owner: "vrida hur man vill").
-  Big change: the whole model is axis-aligned today (`rotation` = quarter
-  turns, bounding boxes for collisions, snapping, placing, measuring,
-  stretching, corners, screws, strength analysis, cut lists, frames). To
-  plan before building: which tools keep working on angled parts, and
-  how angles are entered on a phone (steps of e.g. 5°/15° + a number
-  field). **Clarified 2026-12-12** (owner: "it's not really rotating but
-  matching between 2 boards, or cutting at an angle"): the real needs are
-  (1) **diagonal braces (snedsträvor) between two boards**, ends cut to
-  fit, and (2) **cutting a board at an angle and then screwing more
-  material onto the slanted face**. Angled end cuts already exist (Ändar,
-  Gering/Högkant 0–80°); what's missing is parts that lie at an angle.
-  Proposed: a Snedsträva tool + "place on the slanted face", with one
-  tilt angle in one plane per part (not full free rotation). Awaiting the
-  owner's choices before building.
+- **Free rotation → Snedsträva first** (owner 2026-12-10 "vrida hur man
+  vill", clarified 2026-12-12: "it's not really rotating but matching
+  between 2 boards, or cutting at an angle"). Needs: (1) diagonal braces
+  between two boards — **done 2026-12-12**, see Snedsträva below; (2)
+  cutting a board at an angle (already in Ändar, Gering/Högkant 0–80°)
+  and **placing more material on the slanted face — not built yet**.
+
+## Later / parked ideas
 
 ## Later / parked ideas
 
@@ -108,8 +101,8 @@ comments in English).
 - **Strength analysis — known gaps** (todo, owner 2026-11-18): screws,
   glue, notches and angled cuts are not taken into account; each span is
   treated as simply resting on its supports, which is on the safe side.
-  Diagonal braces can't be modelled, since the model only has right
-  angles — only a standing sheet counts as bracing against wobble.
+  Diagonal braces (Snedsträva, 2026-12-12) and standing sheets count
+  as bracing against wobble; braces aren't checked as beams themselves.
 
 ## Model conventions
 
@@ -857,6 +850,49 @@ comments in English).
   sheet with `frame` gets its frame rebuilt from its settings
   (`rebuildFrame` → `buildFrame`, legs to the floor from the sheet's new
   height); joist count is kept, spacing follows.
+- **Snedsträva** (owner 2026-12-12: "in the plane, brace first, two
+  distances from the corner"; `src/lib/brace.ts`). The one non-axis-aligned
+  part: `part.tilt = { axis, deg }` = an extra turn about a world axis
+  through the part's origin after its quarter turns (`partQuat` in
+  geometry.ts; used by `partBox`, joints' `partMatrix`, the 3D mesh).
+  `part.brace: BraceSettings` = `{ of: [A, B], a, b, side, profileId,
+  turned? }`. `braceSides(A, B)`: two boards (not sheets) along different
+  axes that meet and overlap across the plane; each inner corner with ≥ 80
+  mm room along both is a side (most room first, then the side below).
+  `buildBrace`: the outer long edge runs from `a` mm along A to `b` mm
+  along B (from the inner corner); both ends cut flush (`ends` = 'edge'
+  or 'face' depending on which section size lies in the plane — the one
+  closest to how deep the boards overlap, `turned` flips it; angles
+  atan(b/a) / atan(a/b), long point on the outer edge); length on the
+  long side; centred across the overlap; angle 10–80°, refuses when it
+  doesn't fit ("Räcker inte till", "För kort för den bredden"). Default
+  profile = the standing board's, a = b = 300 or 60 % of the room.
+  **Braces follow their boards**: `edit` runs `followBraces(before,
+  after)` — a brace whose boards changed is rebuilt (kept as is if it no
+  longer fits); a board gone → the brace drops `brace` (a plain tilted
+  board). Copies (`duplicateSelection`, `mirrorSelection`) remap
+  `brace.of` with `remapBrace` (else dropped). UI: Del panel (Detaljer,
+  boards) "◢ Snedsträva — tryck sedan på brädan den ska gå till" →
+  `braceFrom` (store, `BracePrompt`) → tap the other board → `addBrace`
+  (one undo step, brace selected without opening Del; the standing board
+  becomes B); Skissa action bar with two such boards selected: "◢
+  Snedsträva mellan dem"; a selected brace: "◢ Ändra snedsträvan" (also
+  in its Del panel, which shows length/cuts read-only, no Extrudera /
+  Ändar / Klyvning). `BraceBar` (`braceEdit`): "Längs <A>" and "Längs
+  <B>" − [mm] + (10 mm steps), profile select (FRAME_PROFILES), Vänd,
+  Andra sidan (when there are two), "Lutar 45° · 424 mm · kapas 45° /
+  45°"; first change from a reopened bar is one undo step, later ones
+  replace it (like FrameBar). What skips braces: collisions treat points
+  outside the brace's own box as free (`isResolved`), so it's no clash
+  with its boards but still with a board it passes through; no screw
+  suggestions or Ny fog (`screwJoints`/`planJoint` filter `tilt`); not in
+  corner matching, Byt fog, placing targets, Annan riktning; no size
+  labels or end labels for a single brace; Vrid/Spegla/Annan riktning
+  off when a brace is selected without both its boards. Strength: braces
+  count for weight and **against wobble** in their plane (tilt about x →
+  framåt–bakåt, about z → vänster–höger); not checked as beams/posts.
+  Kapa lists it with both cuts. Not yet: screws in a brace, bracing
+  against tipping, placing material on a slanted face.
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
   in the Del panel (under the header) → `scaleMode` (store, not

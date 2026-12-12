@@ -28,9 +28,11 @@ import {
   unionBox,
 } from './joints'
 import { mergePrices, supplierEntries } from './prices'
-import { describePlacement, floorTapTarget, placementOptions, placeOnFloor, reorientOptions, samePlacement, sheetBetween, type Placement, type SheetCorner } from './place'
+import { describePlacement, floorTapTarget, placementOptions, worldAxisOf, placeOnFloor, reorientOptions, samePlacement, sheetBetween, type Placement, type SheetCorner } from './place'
+import { braceBoards, buildBrace, defaultBrace, followBraces, remapBrace } from './brace'
 import { DEFAULT_SNAP_TYPES } from './snap'
 import type {
+  BraceSettings,
   EndCut,
   Group,
   MeasurePoint,
@@ -82,6 +84,15 @@ interface State {
   focusScrew: (f: { key: string; index: number } | null) => void
   /** Skala (Detaljer): taps pick the face of the selected part that grows, then where it ends */
   scaleMode: boolean
+  /** Snedsträva: the first board, waiting for a tap on the second */
+  braceFrom: string | null
+  startBrace: (fromId: string | null) => void
+  /** Add a brace between two boards (the bar opens for it) */
+  addBrace: (aId: string, bId: string) => void
+  /** The brace whose bar is open; `started` = its first change is already an undo step */
+  braceEdit: { id: string; started: boolean; problem?: string } | null
+  openBrace: (id: string | null) => void
+  applyBrace: (patch: Partial<BraceSettings>) => void
   scaleFace: ScaleFace | null
   setScaleMode: (on: boolean) => void
   setScaleFace: (f: ScaleFace | null) => void
@@ -396,6 +407,8 @@ const leaveModes = (): Partial<State> => ({
   screwFocus: null,
   jointMode: false,
   scaleMode: false,
+  braceFrom: null,
+  braceEdit: null,
   lockPrompt: null,
 })
 
@@ -413,7 +426,9 @@ export const useStore = create<State>()(
         !blocked() &&
         set((s) => {
           const before: Snapshot = { parts: s.project.parts, groups: s.project.groups, screwEdits: s.project.screwEdits }
-          const after = pruneGroups(fn(before))
+          const next = fn(before)
+          // Diagonal braces follow the boards they brace
+          const after = pruneGroups({ ...next, parts: followBraces(before.parts, next.parts) })
           return {
             project: { ...s.project, ...after },
             past: [...s.past, before].slice(-HISTORY_LIMIT),
@@ -504,6 +519,57 @@ export const useStore = create<State>()(
             ...(on ? { jointMode: false, jointDraft: null, screwFocus: null, moveMode: false, rotateMode: false, mirrorMode: false, measureMode: false, pendingPoint: null, placeProfile: null } : {}),
           }),
         setScaleFace: (scaleFace) => set({ scaleFace }),
+        braceFrom: null,
+        braceEdit: null,
+        startBrace: (braceFrom) =>
+          set({
+            braceFrom,
+            ...(braceFrom
+              ? { braceEdit: null, scaleMode: false, scaleFace: null, jointMode: false, jointDraft: null, screwFocus: null, moveMode: false, rotateMode: false, mirrorMode: false, measureMode: false, pendingPoint: null, placeProfile: null }
+              : {}),
+          }),
+        addBrace: (aId, bId) => {
+          const parts = get().project.parts
+          let A = parts.find((p) => p.id === aId)
+          let B = parts.find((p) => p.id === bId)
+          if (!A || !B) return
+          // The standing board goes second, so "below the beam" is the first choice
+          if (worldAxisOf(A.rotation, 0) === 1) [A, B] = [B, A]
+          const s = defaultBrace(A, B)
+          const r = s && buildBrace(A, B, s, { id: uid(), name: 'Snedsträva' })
+          if (!r?.part) {
+            set({ notice: r?.problem ?? 'Brädorna möts inte i ett rätt hörn. En snedsträva går mellan två brädor som möts i ett hörn.' })
+            return
+          }
+          const part: Part = { ...r.part, groupId: A.groupId && A.groupId === B.groupId ? A.groupId : undefined }
+          if (blocked()) return
+          // Selected without counting as a pick, so the Del panel doesn't open over the bar
+          editParts((ps) => [...ps, part])
+          set({ selection: [part.id], braceFrom: null, braceEdit: { id: part.id, started: true } })
+        },
+        openBrace: (id) =>
+          set({
+            braceEdit: id ? { id, started: false } : null,
+            ...(id ? { braceFrom: null, scaleMode: false, scaleFace: null, jointMode: false, moveMode: false, rotateMode: false, mirrorMode: false, measureMode: false, placeProfile: null } : {}),
+          }),
+        applyBrace: (patch) => {
+          const be = get().braceEdit
+          const parts = get().project.parts
+          const brace = be && parts.find((p) => p.id === be.id)
+          const boards = brace && braceBoards(brace, parts)
+          if (!be || !brace?.brace || !boards) return
+          const r = buildBrace(boards[0], boards[1], { ...brace.brace, ...patch }, brace)
+          if (!r.part) {
+            set({ braceEdit: { ...be, problem: r.problem } })
+            return
+          }
+          const next = r.part
+          if (!be.started) {
+            editParts((ps) => ps.map((p) => (p.id === next.id ? next : p)))
+            if (!isLocked(get().project)) set({ braceEdit: { id: be.id, started: true } })
+          } else if (!blocked())
+            set((st) => ({ project: { ...st.project, parts: st.project.parts.map((p) => (p.id === next.id ? next : p)) }, braceEdit: { id: be.id, started: true } }))
+        },
         scaleTap: (target) => {
           const { scaleFace, selection, project } = get()
           const part = project.parts.find((p) => p.id === selection[0])
@@ -931,6 +997,7 @@ export const useStore = create<State>()(
             groupId: p.groupId ? groupMap.get(p.groupId)!.id : undefined,
             frameOf: p.frameOf ? newIds.get(p.frameOf) : undefined,
             rip: p.rip ? { ...p.rip, id: `${p.rip.id}-m` } : undefined,
+            brace: remapBrace(p, newIds),
           }))
           edit(
             (snap) => ({ parts: [...snap.parts, ...copies], groups: [...snap.groups, ...groupMap.values()] }),
@@ -958,6 +1025,7 @@ export const useStore = create<State>()(
             // A copied frame belongs to the copied sheet, so its frame stays editable;
             // a frame board copied without its sheet becomes a plain board
             frameOf: p.frameOf ? newIds.get(p.frameOf) : undefined,
+            brace: remapBrace(p, newIds),
           }))
           edit(
             (snap) => ({ parts: [...snap.parts, ...copies], groups: [...snap.groups, ...groupMap.values()] }),

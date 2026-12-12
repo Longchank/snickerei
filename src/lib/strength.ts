@@ -282,13 +282,16 @@ export interface Analysis {
 
 const DIR_NAMES: Record<string, string> = { '0-': 'åt vänster', '0+': 'åt höger', '2-': 'bakåt', '2+': 'framåt' }
 
-export function analyse(parts: Part[], purpose: Purpose): Analysis {
+export function analyse(allParts: Part[], purpose: Purpose): Analysis {
   const preset = PURPOSES[purpose]
-  const boxes = new Map(parts.map((p) => [p.id, boxOf(p)]))
+  // Diagonal braces (tilted) only count for weight and against wobble: their boxes aren't the board
+  const braces = allParts.filter((p) => p.tilt)
+  const parts = allParts.filter((p) => !p.tilt)
+  const boxes = new Map(allParts.map((p) => [p.id, boxOf(p)]))
   // ---- weight and centre of gravity (empty build)
   let weightKg = 0
   const centre: [number, number, number] = [0, 0, 0]
-  for (const p of parts) {
+  for (const p of allParts) {
     const b = boxes.get(p.id)!
     const kg = volume(b) * material(p).density
     weightKg += kg
@@ -499,9 +502,11 @@ export function analyse(parts: Part[], purpose: Purpose): Analysis {
         const inPlane = thicknessAxis === 2 ? 0 : 2
         return s[thicknessAxis] <= Math.min(s[1], s[inPlane]) && s[1] >= height * 0.4 && s[inPlane] >= 250
       })
+    // A brace in a vertical plane (tilted about a level axis) stiffens that plane
+    const braced = (thicknessAxis: 0 | 2) => braces.some((p) => p.tilt!.axis === thicknessAxis)
     const unbraced: string[] = []
-    if (!standingSheet(2)) unbraced.push('vänster–höger')
-    if (!standingSheet(0)) unbraced.push('framåt–bakåt')
+    if (!standingSheet(2) && !braced(2)) unbraced.push('vänster–höger')
+    if (!standingSheet(0) && !braced(0)) unbraced.push('framåt–bakåt')
     rack = { unbraced, status: unbraced.length ? 'warn' : 'ok' }
   }
 

@@ -98,12 +98,14 @@ export interface CornerPartner {
  * end only meets the middle of another (a T) is not a corner.
  */
 export function findCornerPartner(p: Part, end: 0 | 1, parts: Part[]): CornerPartner | null {
+  // Diagonal braces (tilted) have their ends worked out from the boards they brace
+  if (p.tilt) return null
   const a = lengthAxis(p)
   const pBox = box(p)
   const pEnd = endCoord(p, end)
   let best: (CornerPartner & { d: number }) | null = null
   for (const q of parts) {
-    if (q.id === p.id || (p.rip && q.rip?.id === p.rip.id)) continue
+    if (q.id === p.id || q.tilt || (p.rip && q.rip?.id === p.rip.id)) continue
     const b = lengthAxis(q)
     if (b === a) continue
     const qBox = box(q)
@@ -241,6 +243,7 @@ const isSquare = (p: Part, end: 0 | 1) => !p.ends?.[end]?.angle
  * them through boards meeting end to end. Mitered corners don't count.
  */
 export function frameCorners(seedIds: string[], parts: Part[]): ButtCorner[] {
+  parts = parts.filter((p) => !p.tilt)
   const byId = new Map(parts.map((p) => [p.id, p]))
   const seen = new Set<string>()
   const queue = seedIds.filter((id) => byId.has(id))

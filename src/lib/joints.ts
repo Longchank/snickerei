@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
-import { eulerOf, partBox, partSize, round, rotatePart, toAxisBox, type AxisBox } from './geometry'
+import { eulerOf, partBox, partQuat, partSize, round, rotatePart, toAxisBox, type AxisBox } from './geometry'
 import { getProfile } from './catalog'
 import { isCutAway } from './cuts'
 import type { Notch, Part, Vec3 } from './types'
@@ -7,11 +7,7 @@ import type { Notch, Part, Vec3 } from './types'
 const EPS = 0.5
 
 function partMatrix(part: Part): Matrix4 {
-  return new Matrix4().compose(
-    new Vector3(...part.position),
-    new Quaternion().setFromEuler(eulerOf(part.rotation)),
-    new Vector3(1, 1, 1),
-  )
+  return new Matrix4().compose(new Vector3(...part.position), partQuat(part), new Vector3(1, 1, 1))
 }
 
 function transformBox(box: AxisBox, m: Matrix4): AxisBox {
@@ -70,7 +66,7 @@ export function overlapsOf(part: Part, parts: Part[]): Overlap[] {
 
 /** True if every sample point of the world box is cut away from one of the parts. */
 function isResolved(world: AxisBox, parts: Part[]): boolean {
-  const notched = parts.filter((p) => p.notches?.length || p.ends?.some((e) => e?.angle) || p.rip)
+  const notched = parts.filter((p) => p.notches?.length || p.ends?.some((e) => e?.angle) || p.rip || p.tilt)
   if (!notched.length) return false
   const inverse = notched.map((p) => ({ p, m: partMatrix(p).invert() }))
   const f = [0.02, 0.25, 0.5, 0.75, 0.98]
@@ -85,6 +81,9 @@ function isResolved(world: AxisBox, parts: Part[]): boolean {
         const inside = inverse.some(({ p, m }) => {
           const l = pt.clone().applyMatrix4(m)
           const v = [l.x, l.y, l.z]
+          // A tilted part (a brace) only fills part of its bounding box: points outside it are free
+          const size = p.tilt ? partSize(p) : null
+          if (size && v.some((x, i) => x < EPS || x > size[i] - EPS)) return true
           return (
             isCutAway(p, v as Vec3, true) ||
             (p.notches ?? []).some((n) => [0, 1, 2].every((i) => v[i] >= n.min[i] - EPS && v[i] <= n.max[i] + EPS))
