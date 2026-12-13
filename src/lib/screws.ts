@@ -26,7 +26,7 @@
  */
 import { Matrix4, Vector3 } from 'three'
 import { getProfile } from './catalog'
-import { cutSetback } from './cuts'
+import { cutSetback, isCutAway } from './cuts'
 import { partBox, partQuat, partSize, toAxisBox, type AxisBox } from './geometry'
 import { worldAxisOf } from './place'
 import type { Part, Vec3 } from './types'
@@ -91,6 +91,8 @@ export interface Joint {
   dir: Vec3
   /** Another part covers the side the screws go in from (no room for the screwdriver): its name */
   blockedBy: string | null
+  /** Placed by Ny fog at an angle (tilted part or slanted face): `dir` needn't be along an axis */
+  free?: boolean
 }
 
 /** Common screw sizes: diameter → lengths */
@@ -206,6 +208,14 @@ export interface ScrewEdit {
   flip?: boolean
   /** A suggested joint taken into the build ("✦ Fyll i rekommenderade") */
   on?: boolean
+  /** Ny fog on a tilted part or a slanted face: the screws in the through part's own coords */
+  free?: FreeScrews
+}
+
+/** Screw heads and the screwing direction, in the through part's local coords (so they follow it) */
+export interface FreeScrews {
+  at: Vec3[]
+  dir: Vec3
 }
 
 /** A sheet's edge: never screwed into or through (owner 2026-11-23: too brittle) */
@@ -463,6 +473,7 @@ export function screwJoints(parts: Part[], edits: Record<string, ScrewEdit> = {}
   for (const brace of all) {
     for (const bc of braceContacts(brace, all)) {
       const edit = edits[jointKey(bc.board, brace)]
+      if (edit?.free) continue // placed by Ny fog instead (below)
       if (!opts.all && !edit) continue
       out.push(buildJoint(all, boxes, bc.board, brace, { axis: bc.axis, box: bc.box }, edit, bc))
     }
@@ -509,14 +520,24 @@ export function screwJoints(parts: Part[], edits: Record<string, ScrewEdit> = {}
         cand.sort((x, y) => Number(!isSheet(x)) - Number(!isSheet(y)) || Number(toOutside(x) > 1) - Number(toOutside(y) > 1) || size(boxes.get(x.id)!, n) - size(boxes.get(y.id)!, n))[0]
       const into = through === a ? b : a
       const edit = edits[jointKey(through, into)]
+      if (edit?.free) continue // placed by Ny fog at an angle (below)
       if (!opts.all && !edit) continue // a suggestion, not taken in
       out.push(buildJoint(parts, boxes, through, into, c, edit))
     }
+  // Joints placed by Ny fog at an angle (tilted parts, slanted faces): they follow their parts
+  const allById = new Map(all.map((p) => [p.id, p]))
+  for (const [key, edit] of Object.entries(edits)) {
+    if (!edit.free?.at.length) continue
+    const [tid, iid] = key.split('|')
+    const through = allById.get(tid)
+    const into = allById.get(iid)
+    if (through && into) out.push(buildFreeJoint(all, through, into, edit))
+  }
   // Joints added by hand (ones the app already found are just edits of those)
   const found = new Set(out.map((j) => j.key))
   const byId = new Map(parts.map((p) => [p.id, p]))
   for (const [key, edit] of Object.entries(edits)) {
-    if (!edit.manual || found.has(key)) continue
+    if (!edit.manual || edit.free || found.has(key)) continue
     const [tid, iid] = key.split('|')
     const through = byId.get(tid)
     const into = byId.get(iid)
@@ -623,6 +644,8 @@ export interface JointPlan {
   poke: boolean
   /** Through or into a sheet's edge: not allowed (too brittle) */
   sheetEdge: boolean
+  /** At an angle (a tilted part or a slanted face): what to store, in the through part's coords */
+  free?: FreeScrews
 }
 
 /**
@@ -638,7 +661,18 @@ export function planJoint(
   normal: Vec3,
   opts: { anchor?: JointAnchor; count?: number; flip?: boolean; d?: number; length?: number } = {},
 ): JointPlan | null {
-  parts = parts.filter((p) => !p.tilt) // braces: see screwJoints
+  const tapped = parts.find((p) => p.id === throughId)
+  if (!tapped) return null
+  // A tilted part, a slanted face, or a tilted part right behind: follow the screw's line instead of boxes
+  const slanted = Math.max(...normal.map(Math.abs)) < 0.999
+  if (tapped.tilt || slanted) return planFreeJoint(parts, throughId, hit, normal, opts)
+  {
+    const len = Math.hypot(...normal)
+    const dir = normal.map((v) => -v / len) as Vec3
+    const behind = rayRuns(parts, hit.map((v, i) => v - dir[i]) as Vec3, dir, 600).find((r) => r.part.id !== throughId)
+    if (behind?.part.tilt) return planFreeJoint(parts, throughId, hit, normal, opts)
+  }
+  parts = parts.filter((p) => !p.tilt)
   const through = parts.find((p) => p.id === throughId)
   if (!through) return null
   const n = AXES.reduce((m, i) => (Math.abs(normal[i]) > Math.abs(normal[m]) ? i : m), 0 as Axis)
@@ -721,6 +755,253 @@ export function planJoint(
     wantBite: wantBite(t, endGrain),
     poke: bite > depth,
     sheetEdge: isSheetEdge(through, n) || isSheetEdge(into, n),
+  }
+}
+
+// ---- Screws at an angle (Ny fog on tilted parts and slanted faces) ----
+
+const partMatrix = (p: Part) => new Matrix4().compose(new Vector3(...p.position), partQuat(p), new Vector3(1, 1, 1))
+
+/** A stretch of a ray inside one part's wood (box minus angled end cuts; notches not counted) */
+interface RayRun {
+  part: Part
+  enter: number
+  exit: number
+}
+
+/**
+ * Where a ray from `origin` along unit `dir` runs through the parts, up to
+ * `max` mm: each part's first stretch inside it, nearest first. Sampled every
+ * 0.5 mm inside each part's bounding box (a slab test finds that range).
+ */
+export function rayRuns(parts: Part[], origin: Vec3, dir: Vec3, max: number): RayRun[] {
+  const out: RayRun[] = []
+  for (const p of parts) {
+    const b = boxOf(p)
+    let t0 = 0
+    let t1 = max
+    for (const i of AXES) {
+      if (Math.abs(dir[i]) < 1e-9) {
+        if (origin[i] < b.min[i] - 0.01 || origin[i] > b.max[i] + 0.01) t0 = Infinity
+        continue
+      }
+      const a = (b.min[i] - origin[i]) / dir[i]
+      const c = (b.max[i] - origin[i]) / dir[i]
+      t0 = Math.max(t0, Math.min(a, c))
+      t1 = Math.min(t1, Math.max(a, c))
+    }
+    if (!(t0 <= t1)) continue
+    const inv = partMatrix(p).invert()
+    const [L, T, W] = partSize(p)
+    const v = new Vector3()
+    const inside = (d: number) => {
+      v.set(origin[0] + dir[0] * d, origin[1] + dir[1] * d, origin[2] + dir[2] * d).applyMatrix4(inv)
+      const e = 0.01
+      return v.x >= -e && v.x <= L + e && v.y >= -e && v.y <= T + e && v.z >= -e && v.z <= W + e && !isCutAway(p, [v.x, v.y, v.z])
+    }
+    let enter: number | null = null
+    let exit = 0
+    let before = t0
+    let after: number | null = null
+    for (let d = t0; d <= t1 + 0.25; d += 0.5) {
+      const dd = Math.min(d, t1)
+      if (inside(dd)) {
+        if (enter === null) enter = dd
+        exit = dd
+      } else if (enter !== null) {
+        after = dd
+        break
+      } else before = dd
+    }
+    if (enter === null) continue
+    // Sharpen both edges (bisection between the last sample outside and the first inside)
+    const edge = (outside: number, inn: number) => {
+      for (let k = 0; k < 8; k++) {
+        const m = (outside + inn) / 2
+        if (inside(m)) inn = m
+        else outside = m
+      }
+      return inn
+    }
+    if (enter > t0) enter = edge(before, enter)
+    if (after !== null) exit = edge(after, exit)
+    if (exit - enter > 0.4) out.push({ part: p, enter, exit })
+  }
+  return out.sort((x, y) => x.enter - y.enter)
+}
+
+/**
+ * One screw at `head` going along `dir`: through `through` (it must start at
+ * the head) into the part right after it. Null if the screw doesn't start in
+ * `through`; `into` is null when nothing is right behind.
+ */
+function screwRun(parts: Part[], through: Part, head: Vec3, dir: Vec3): { t: number; into: Part | null; depth: number } | null {
+  const runs = rayRuns(parts, head.map((v, i) => v - dir[i]) as Vec3, dir, 600)
+  const own = runs.find((r) => r.part.id === through.id)
+  if (!own || own.enter > 3) return null
+  const next = runs.find((r) => r.part.id !== through.id && r.exit > own.exit + 0.5 && r.enter <= own.exit + 2)
+  return {
+    t: own.exit - own.enter,
+    into: next?.part ?? null,
+    depth: next ? next.exit - Math.max(next.enter, own.exit) : 0,
+  }
+}
+
+const unit = (v: Vector3) => v.clone().normalize()
+const axisOf = (p: Part, k: 0 | 1 | 2) => new Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0).applyQuaternion(partQuat(p))
+
+/** Screw size, end grain and sheet edge for a screw along `dir` through `through` into `into` */
+function freeScrew(through: Part, into: Part, dir: Vector3, t: number, depth: number, opts: { d?: number; length?: number }) {
+  const throughProf = getProfile(through.profileId)
+  const intoProf = getProfile(into.profileId)
+  // Within 45° of the receiving board's length: into its end grain
+  const endGrain = intoProf.kind === 'board' && Math.abs(axisOf(into, 0).dot(dir)) > Math.SQRT1_2
+  const sheet = throughProf.kind === 'sheet'
+  const outdoor = throughProf.category === 'tryckimpregnerat' || intoProf.category === 'tryckimpregnerat'
+  const auto = chooseScrew(t, depth, endGrain, sheet, outdoor)
+  const chosen = !!(opts.d && opts.length)
+  const screw: Screw = chosen
+    ? { ...auto.screw, d: opts.d!, length: opts.length!, type: sheet ? 'skivskruv' : opts.d! >= 8 ? 'konstruktionsskruv' : 'träskruv' }
+    : auto.screw
+  const short = chosen ? screw.length - t < SHORT_FRACTION * wantBite(t, endGrain) : auto.short
+  // A sheet only takes screws across its face (its thickness axis)
+  const edge = (p: Part) => getProfile(p.profileId).kind === 'sheet' && Math.abs(axisOf(p, 1).dot(dir)) < 0.9
+  const mdf = intoProf.category === 'mdf' || throughProf.category === 'mdf'
+  return { screw, short, endGrain, sheetEdge: edge(through) || edge(into), mdf }
+}
+
+/**
+ * "Ny fog" at an angle: through a tilted part (a Snedslå, a board on a
+ * slanted face), through a slanted end face, or into a tilted part. The
+ * screw goes straight in from the tapped face; how much wood it meets is
+ * found along its line. Screws cluster around the tap along the through
+ * part's length (as far as the same part is behind), zigzagging across.
+ */
+export function planFreeJoint(
+  parts: Part[],
+  throughId: string,
+  hit: Vec3,
+  normal: Vec3,
+  opts: { count?: number; flip?: boolean; d?: number; length?: number } = {},
+): JointPlan | null {
+  const through = parts.find((p) => p.id === throughId)
+  if (!through) return null
+  const dirV = unit(new Vector3(...normal)).negate()
+  const dir = dirV.toArray() as Vec3
+  const centre = screwRun(parts, through, hit, dir)
+  if (!centre?.into) return null
+  const into = centre.into
+  // In-face directions: along the through part's length if that lies across the screw, else its width
+  let u = axisOf(through, 0).projectOnVector(dirV).negate().add(axisOf(through, 0))
+  if (u.length() < 0.3) u = axisOf(through, 2).projectOnVector(dirV).negate().add(axisOf(through, 2))
+  u.normalize()
+  const v = dirV.clone().cross(u).normalize()
+  const at = (a: number, b: number) => [0, 1, 2].map((i) => hit[i] + u.getComponent(i) * a + v.getComponent(i) * b) as Vec3
+  const ok = (p: Vec3) => screwRun(parts, through, p, dir)?.into?.id === into.id
+  // How far the same joint reaches each way from the tap (5 mm steps)
+  const reach = (du: number, dv: number) => {
+    let s = 0
+    while (s < 1500 && ok(at(du * (s + 5), dv * (s + 5)))) s += 5
+    return s
+  }
+  let ulo = -reach(-1, 0)
+  let uhi = reach(1, 0)
+  const vlo = -reach(0, -1)
+  const vhi = reach(0, 1)
+  // Where the part behind is deep enough: a brace's angled end is thin at one side, so keep the
+  // screws where there's at least 60 % of the deepest wood (flat contacts: everywhere)
+  {
+    const ds: [number, number][] = []
+    for (let a = ulo; a <= uhi; a += 5) ds.push([a, screwRun(parts, through, at(a, 0), dir)?.depth ?? 0])
+    const top = Math.max(...ds.map(([, d]) => d))
+    const good = ds.filter(([, d]) => d >= 0.6 * top).map(([a]) => a)
+    if (good.length) [ulo, uhi] = [Math.min(...good), Math.max(...good)]
+  }
+  const len = uhi - ulo
+  const count = Math.max(1, Math.min(10, opts.count ?? 2))
+  const margin = Math.min(40, len * 0.2)
+  const step = count > 1 ? Math.max(0, Math.min(60, (len - 2 * margin) / (count - 1))) : 0
+  const half = ((count - 1) * step) / 2
+  const lo = ulo + margin + half
+  const hi = uhi - margin - half
+  const mid = lo <= hi ? Math.min(hi, Math.max(lo, 0)) : (ulo + uhi) / 2
+  const across = vhi - vlo
+  const zigzag = count >= 2 && across >= 30
+  const round = (p: Vec3) => p.map((x) => Math.round(x * 10) / 10) as Vec3
+  const points = Array.from({ length: count }, (_, k) => {
+    const side = (k % 2 === 0) !== !!opts.flip ? 0.25 : 0.75
+    return round(at(mid + (k - (count - 1) / 2) * step, zigzag ? vlo + across * side : (vlo + vhi) / 2))
+  }).filter(ok)
+  if (!points.length) return null
+  const runs = points.map((p) => screwRun(parts, through, p, dir)!)
+  const t = Math.max(...runs.map((r) => r.t))
+  const depth = Math.min(...runs.map((r) => r.depth))
+  const f = freeScrew(through, into, dirV, t, depth, opts)
+  const bite = f.screw.length - t
+  // Stored in the through part's own coords, so the screws follow it
+  const inv = partMatrix(through).invert()
+  const local = (p: Vec3) => round(new Vector3(...p).applyMatrix4(inv).toArray() as Vec3)
+  const ldir = dirV.clone().applyQuaternion(partQuat(through).invert()).toArray().map((x) => Math.round(x * 1e6) / 1e6) as Vec3
+  return {
+    through,
+    into,
+    key: jointKey(through, into),
+    anchor: 'tap',
+    points,
+    dir,
+    screw: f.screw,
+    t,
+    depth,
+    bite,
+    wantBite: wantBite(t, f.endGrain),
+    poke: bite > depth,
+    sheetEdge: f.sheetEdge,
+    free: { at: points.map(local), dir: ldir },
+  }
+}
+
+/** A joint placed by Ny fog at an angle: rebuilt from where its screws are on the through part */
+function buildFreeJoint(parts: Part[], through: Part, into: Part, edit: ScrewEdit): Joint {
+  const m = partMatrix(through)
+  const dirV = unit(new Vector3(...edit.free!.dir).applyQuaternion(partQuat(through)))
+  const dir = dirV.toArray() as Vec3
+  const off = !!edit.off
+  const points = edit.free!.at.map((a) => new Vector3(...a).applyMatrix4(m).toArray() as Vec3)
+  const runs = points.map((p) => screwRun(parts, through, p, dir))
+  const t = Math.max(0, ...runs.map((r) => r?.t ?? 0))
+  // Only screws that still reach the part count (the parts may have moved apart)
+  const depth = Math.min(...runs.map((r) => (r?.into?.id === into.id ? r.depth : 0)))
+  const f = freeScrew(through, into, dirV, t, depth, edit)
+  const area: AxisBox = {
+    min: AXES.map((i) => Math.min(...points.map((p) => p[i]))) as Vec3,
+    max: AXES.map((i) => Math.max(...points.map((p) => p[i]))) as Vec3,
+  }
+  const reason = f.mdf ? 'MDF spricker lätt' : f.screw.d >= 8 ? 'grov skruv' : 'snett in i virket — annars spricker det'
+  return {
+    through,
+    into,
+    points: off ? [] : points,
+    dir,
+    blockedBy: null,
+    screw: f.screw,
+    count: off ? 0 : points.length,
+    suggested: points.length,
+    key: jointKey(through, into),
+    off,
+    manual: !!edit.manual,
+    custom: false,
+    area,
+    axes: [0, 2],
+    origin: [...boxOf(through).min] as Vec3,
+    endGrain: f.endGrain,
+    predrill: { bit: pilotBit(f.screw.d, f.mdf), reason },
+    short: f.short,
+    t,
+    depth,
+    placed: true,
+    flip: false,
+    canReverse: false,
+    free: true,
   }
 }
 

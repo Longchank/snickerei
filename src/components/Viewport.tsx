@@ -1643,6 +1643,10 @@ function JointEditBar() {
         ) : (
           <>
             <div className="joint-row">
+              {joint.free ? (
+                <span className="muted small">{joint.count} skruv · snett</span>
+              ) : (
+              <>
               <span className="screw-stepper" role="group" aria-label="Antal skruv">
                 <button aria-label="Färre skruv" disabled={joint.count <= 1} onClick={() => setScrewEdit(joint.key, countJointEdit(joint, joint.count - 1))}>
                   <Ic i={L.minus} />
@@ -1655,6 +1659,8 @@ function JointEditBar() {
               <button className="diag" aria-label="Byt diagonal" title="Byt diagonal" disabled={joint.count < 2} onClick={() => setScrewEdit(joint.key, flipJointEdit(joint))}>
                 {joint.flip ? '⟍' : '⟋'}
               </button>
+              </>
+              )}
               <select
                 aria-label="Skruv"
                 value={edit?.d && edit.length ? `${edit.d}x${edit.length}` : ''}
@@ -1671,14 +1677,14 @@ function JointEditBar() {
                 ))}
               </select>
             </div>
-            <button
+            {!joint.free && <button
               className="reverse-joint"
               disabled={!joint.canReverse}
               title={joint.canReverse ? 'Skruva från andra sidan' : 'Går inte: skruven skulle gå in i ändträ'}
               onClick={() => focusScrew({ key: reverseJoint(joint.key), index: 0 })}
             >
               ⇅ Skruva genom {joint.into.name} i stället
-            </button>
+            </button>}
             <div className="rotate-buttons two">
               {joint.custom && !joint.manual ? (
                 <button onClick={() => setScrewEdit(joint.key, RESET)} title={`Tillbaka till förslaget (${joint.suggested} st)`}>
@@ -1749,6 +1755,22 @@ function JointBar() {
   const change = (patch: Partial<NonNullable<typeof draft>>) => draft && setJointDraft({ ...draft, ...patch })
   const confirm = () => {
     if (!plan || !draft) return
+    const size = draft.d && draft.length ? { d: draft.d, length: draft.length } : {}
+    if (plan.free) {
+      // At an angle: stored on the through part; screws going the same way are added to the joint's
+      const old = edits?.[plan.key]?.free
+      const same = old && old.dir.every((v, i) => Math.abs(v - plan.free!.dir[i]) < 1e-3)
+      setScrewEdit(plan.key, {
+        manual: true,
+        off: undefined,
+        count: undefined,
+        points: undefined,
+        free: { at: [...(same ? old.at : []), ...plan.free.at], dir: plan.free.dir },
+        ...size,
+      })
+      setJointDraft(null)
+      return
+    }
     const origin = toAxisBox(partBox(plan.through)).min
     const offset = (p: Vec3) => p.map((v, i) => Math.round((v - origin[i]) * 10) / 10) as Vec3
     // Screws already in this joint stay; the new ones are added to them
@@ -1764,6 +1786,14 @@ function JointBar() {
     setJointDraft(null)
   }
   const status = plan ? biteStatus(plan) : null
+  // An angled joint replaces screws in the same joint going another way
+  const replaces = (() => {
+    if (!plan?.free) return 0
+    const old = screwJoints(parts, edits).find((j) => j.key === plan.key)
+    if (!old?.count) return 0
+    const same = old.free && old.dir.every((v, i) => Math.abs(v - plan.dir[i]) < 1e-3)
+    return same ? 0 : old.count
+  })()
   // Would the new screws run into screws already in the build?
   const clash = (() => {
     if (!plan) return null
@@ -1831,6 +1861,9 @@ function JointBar() {
                 ))}
               </select>
             </div>
+            {plan.free && replaces && (
+              <p className="bar-hint small warn">Ersätter de {replaces} skruvarna som redan sitter i fogen.</p>
+            )}
             {clash && (
               <p className="bar-hint small warn">
                 ⚠ Krockar med skruvarna i {clash.through.name} → {clash.into.name} — tryck en bit bort.
@@ -2179,12 +2212,7 @@ function ScrewDots({ parts, shown }: { parts: Part[]; shown: Part[] }) {
   const lines = useMemo(() => {
     const out = { through: [] as Vec3[], bite: [] as Vec3[], short: [] as Vec3[], poke: [] as Vec3[] }
     for (const j of joints) {
-      const n = j.dir.findIndex((v) => v !== 0)
-      if (n < 0) continue
-      const tb = toAxisBox(partBox(j.through))
-      const ib = toAxisBox(partBox(j.into))
-      const t = tb.max[n] - tb.min[n]
-      const depth = Math.max(0, j.dir[n] < 0 ? tb.min[n] - ib.min[n] : ib.max[n] - tb.max[n])
+      const { t, depth } = j
       const reach = Math.min(j.screw.length, t + depth)
       for (const p of j.points) {
         const at = (d: number) => [0, 1, 2].map((i) => p[i] + j.dir[i] * d) as Vec3

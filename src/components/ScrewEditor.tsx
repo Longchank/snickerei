@@ -177,7 +177,7 @@ function JointRow({ j, color }: { j: Joint; color?: string }) {
               </option>
             ))}
           </select>
-          <span className="screw-stepper" role="group" aria-label={`Antal, ${j.through.name} → ${j.into.name}`}>
+          {j.free ? <strong className="small">{j.count} st</strong> : <span className="screw-stepper" role="group" aria-label={`Antal, ${j.through.name} → ${j.into.name}`}>
             <button aria-label="Färre skruv" disabled={j.count <= 1} onClick={() => setScrewEdit(j.key, { count: j.count - 1, points: undefined })}>
               <Ic i={L.minus} />
             </button>
@@ -185,7 +185,7 @@ function JointRow({ j, color }: { j: Joint; color?: string }) {
             <button aria-label="Fler skruv" disabled={j.count >= 20} onClick={() => setScrewEdit(j.key, { count: j.count + 1, points: undefined })}>
               <Ic i={L.plus} />
             </button>
-          </span>
+          </span>}
           {j.custom && !j.manual && (
             <button className="icon-btn" title={`Tillbaka till förslaget (${j.suggested} st)`} aria-label="Tillbaka till förslaget" onClick={() => setScrewEdit(j.key, RESET)}>
               <Ic i={L.reset} />

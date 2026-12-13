@@ -79,7 +79,8 @@ comments in English).
   cutting a board at an angle (already in Ändar, Gering/Högkant 0–80°)
   and **placing more material on the slanted face — done 2026-12-12**,
   see Sned yta below. Screws in a Snedslå done 2026-12-12; still none
-  for boards placed on a slanted face, and Ny fog ignores tilted parts.
+  for boards placed on a slanted face except by hand with Ny fog (done
+  2026-12-13, see Ny fog at an angle below).
 
 ## Later / parked ideas
 
@@ -924,7 +925,26 @@ comments in English).
   tilted part out. BraceBar: "Skruva fast snedslån" = `fillScrews([brace
   id])`, then "4 skruv 5,0×80 · genom brädorna in i ändarna · förborra";
   the screws show in Detaljer/Verkstad, Fogar, Inköp like the others.
-  Ny fog still ignores tilted parts.
+  **Ny fog at an angle** (owner 2026-12-13, `planFreeJoint` in
+  screws.ts): when the tapped part is tilted, the tapped face is slanted
+  (an angled end cut) or the first part behind along the screw is tilted,
+  Ny fog follows the screw's line instead of boxes: `rayRuns` samples a
+  ray every 0.5 mm inside each part's bounding box (box minus angled cuts
+  via `isCutAway`, notches ignored; edges sharpened by bisection);
+  `screwRun` = t through the tapped part and depth into the part right
+  behind (≤ 2 mm gap). Screws go straight in (−tap normal), cluster on
+  the tap along the through part's length (projected onto the face),
+  zigzag across; kept where the part behind has ≥ 60 % of its deepest
+  wood (a brace's angled end is thin at one side). End grain = within 45°
+  of the receiving board's length; sheets only across their face. Stored
+  as `ScrewEdit.free = { at, dir }` in the through part's **local** coords
+  (+ `manual`), so the screws follow the part; `buildFreeJoint` rebuilds
+  the joint (`Joint.free`, t/depth per ray, always "förborra", not
+  reversible). Such an edit replaces a straight/brace joint on the same
+  key (Ny fog says "Ersätter de N skruvarna …"); a second Ny fog in the
+  same direction adds to it. Joint editor and Fogar hide −/+, diagonal
+  and ⇅ for them (size and remove stay). `ScrewDots` now draws every
+  joint with its own `t`/`depth` (was recomputed from boxes).
 - **Sned yta** (owner 2026-12-12: "kapa en planka i en viss grad, sen skruva fast mera material på den"; `src/lib/slope.ts`): placing (Lägg till) on an angled end cut. `slopeFaces(part)` = the angled end faces in world coords (centre, outward normal, tilt axis, slope length, width); `placeTap` asks `slopeFaceAt(part, normal)` first and then offers `placeOnSlope` = two options, "På den sneda ytan, längs lutningen" / "… tvärs lutningen" (`Placement.note`), centred on the face, lying flat on it, tilted via `splitTilt` (geometry.ts, shared with Snedsträva). The new board is a plain tilted part: it doesn't follow the post, and placing on a tilted board is refused ("Det går inte att bygga vidare på en sned bräda än"). Free-space numbers are hidden while a tilted part is selected.
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
