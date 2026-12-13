@@ -110,9 +110,10 @@ export function App() {
     if (st.scaleMode) st.setScaleMode(false)
     if (st.braceFrom !== null) st.startBrace(null)
     if (st.braceEdit) st.openBrace(null)
+    if (st.roofEdit) st.openRoof(null)
   }, [sheetOpen, mobile])
   // Snedsträva: the taps and the bar are in the view, so the panel closes
-  const bracing = useStore((s) => s.braceFrom !== null || s.braceEdit !== null)
+  const bracing = useStore((s) => s.braceFrom !== null || s.braceEdit !== null || s.roofEdit !== null)
   useEffect(() => {
     if (bracing && mobile) setSheetOpen(false)
   }, [bracing, mobile])
@@ -133,6 +134,7 @@ export function App() {
     const st = useStore.getState()
     if (st.braceFrom !== null) st.startBrace(null)
     if (st.braceEdit && phaseNow !== 'skissa' && phaseNow !== 'detaljer') st.openBrace(null)
+    if (st.roofEdit && phaseNow !== 'skissa') st.openRoof(null)
   }, [phaseNow])
   // A screw tapped in 3D: its bar is the window now
   const screwFocus = useStore((s) => s.screwFocus)

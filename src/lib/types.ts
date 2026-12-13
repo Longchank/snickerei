@@ -42,6 +42,7 @@ export type Vec3 = [number, number, number]
  * width along Z, with the origin at one corner (spans 0..L, 0..T, 0..W).
  */
 /** The four steps of a build: build, details, assembly, purchase */
+import type { RoofSettings } from './roof'
 import type { ScrewEdit } from './screws'
 
 export type Phase = 'skissa' | 'detaljer' | 'handla' | 'verkstad'
@@ -85,6 +86,8 @@ export interface Part {
   tilt?: { axis: 0 | 1 | 2; deg: number }
   /** A diagonal brace (snedsträva): how it was made, so it can be changed */
   brace?: BraceSettings
+  /** Made by "Tak": the roof's settings (every part of the roof carries them; `roof.id` ties them together) */
+  roof?: RoofSettings
 }
 
 /** Snedsträva settings: between boards `of` [A, B], `a`/`b` mm from the inner corner along each. */

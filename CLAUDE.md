@@ -82,6 +82,18 @@ comments in English).
   for boards placed on a slanted face except by hand with Ny fog (done
   2026-12-13, see Ny fog at an angle below).
 
+- **"Fyll i rekommenderade" for boards on a slanted face** (owner
+  2026-12-13: "vi kör för hand just nu, men lägg till i todo"): today
+  only Ny fog (by hand) screws a board placed on an angled cut; the
+  suggestions (`planScrews`) skip tilted parts except Snedslå ends.
+- **Tak, next steps** (first version 2026-12-13, see Tak below): the
+  roof doesn't follow its walls yet (base stored when made); no bird's
+  mouth (fågelmun) — rafters rest on the wall's outer edge; no gable
+  overhang; no covering (polykarbonat/plywood/läkt); the strength
+  analysis doesn't carry roof weight to the walls and has no snow load;
+  no screw suggestions for rafters (Ny fog by hand works); valmat tak
+  (hip roof) needs parts tilted two ways — not possible yet.
+
 ## Later / parked ideas
 
 - **3D-editor basics, parked** (owner 2026-11-20: "we don't need them
@@ -946,6 +958,34 @@ comments in English).
   and ⇅ for them (size and remove stay). `ScrewDots` now draws every
   joint with its own `t`/`depth` (was recomputed from boxes).
 - **Sned yta** (owner 2026-12-12: "kapa en planka i en viss grad, sen skruva fast mera material på den"; `src/lib/slope.ts`): placing (Lägg till) on an angled end cut. `slopeFaces(part)` = the angled end faces in world coords (centre, outward normal, tilt axis, slope length, width); `placeTap` asks `slopeFaceAt(part, normal)` first and then offers `placeOnSlope` = two options, "På den sneda ytan, längs lutningen" / "… tvärs lutningen" (`Placement.note`), centred on the face, lying flat on it, tilted via `splitTilt` (geometry.ts, shared with Snedsträva). The new board is a plain tilted part: it doesn't follow the post, and placing on a tilted board is refused ("Det går inte att bygga vidare på en sned bräda än"). Free-space numbers are hidden while a tilted part is selected.
+- **Tak** (owner 2026-12-13: "bygga tak, typ till växthus … som en egen
+  funktion: sadel, vinkel"; `src/lib/roof.ts`, `RoofBar` in Viewport.tsx).
+  Lägg till → "⌂ Tak ovanpå det markerade / bygget" = store `addRoof`:
+  `roofBase(parts)` = the supports' footprint (x0..x1, z0..z1) plus per
+  edge the top height and the wall's inner face (parts within 100 mm of
+  that edge); `defaultRoof`: ridge along the longer side, sadeltak 27°,
+  takfot 200, 45×120 c/c ≤ 600, nockbräda on; if the two sides' tops
+  differ ≥ 20 mm → pulpettak with `pitchFromWalls` (whole degrees,
+  rounded up so rafters clear the high wall). `buildRoof(s)`: rafters
+  (`Sparre Na/Nb`, pulpet `Sparre N`) tilted about the ridge axis via
+  `splitTilt`, underside over the support's outer top edge, flush with
+  the gable ends, plumb cuts both ends = `ends` face ±pitch (long point
+  underside at the eaves, top at the ridge), length on the long side;
+  sadel heads stop at the nockbräda (standing on edge, same profile, top
+  level with the rafters' tops) or meet in the middle; pulpet reaches
+  `overhang` past the high wall too and `highGap` = rafters' underside
+  over the high wall's inner edge minus its top (bar: "går N mm in i den
+  höga väggen" / "når inte upp … N mm kvar" + "Lutning från väggarna").
+  Every roof part carries `part.roof` (settings, `roof.id` = its group
+  "Tak"); `applyRoof(patch)` rebuilds all of them (first change from a
+  reopened bar = one undo step, later ones replace it, like FrameBar);
+  `removeRoof`; Skissa action bar "⌂ Ändra taket" when a roof part is
+  selected. Bar: Sadeltak/Pulpettak, Lutning − ° + (3–60, whole
+  degrees), Takfot − mm + (50 steps), profile + c/c (300–1200),
+  Nockbräda / Höga sidan, Vrid nocken / Vrid taket (`axis` 0/2),
+  "5 par sparrar · 1 383 mm · kapas 27° / 27°". Copies of roof parts
+  drop `roof`. Strength: a roof part with no box support isn't reported
+  as floating (the ridge is held by tilted rafters).
 - **Extrudera** (was "Skala"; renamed in the UI 2026-12-11, code still says
   scale; owner 2026-11-24, Detaljer, `src/lib/scale.ts`): "⇔ Extrudera"
   in the Del panel (under the header) → `scaleMode` (store, not

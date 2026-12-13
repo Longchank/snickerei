@@ -46,6 +46,7 @@ import { freeSpace, measureValue, otherBoxes, pickPoint, type FreeSpace } from '
 import { chooseSnaps, pointCandidates, SNAP_LABEL, snapMove, type SnapGuide } from '../lib/snap'
 import { activePrices, useStore, type SnapChoice } from '../lib/store'
 import { NumberField } from './NumberField'
+import { buildRoof, pitchFromWalls, roofSummary } from '../lib/roof'
 import { braceBoards, buildBrace } from '../lib/brace'
 import type { LegPlacement, MeasurePoint, Measurement, Part, SnapKind, Vec3 } from '../lib/types'
 
@@ -1211,6 +1212,9 @@ function ActionBar() {
   const plainBoards = chosen.filter((p) => getProfile(p.profileId).kind === 'board' && !p.tilt)
   const braceable = (chosen.length === 1 || chosen.length === 2) && plainBoards.length === chosen.length
   const oneBrace = chosen.length === 1 && chosen[0].brace ? chosen[0] : null
+  // Tak: any part of a roof selected → change that roof
+  const roofId = chosen.find((p) => p.roof)?.roof?.id ?? null
+  const openRoof = useStore((s) => s.openRoof)
   // A brace turned or mirrored without its boards would come loose from them
   const loneBrace = chosen.some((p) => p.tilt && !p.brace?.of.every((id) => ids.has(id)))
   // Select by type: all parts like these (that can be seen and aren't locked)
@@ -1338,6 +1342,11 @@ function ActionBar() {
         {oneBrace && (
           <button className="switch-butt" onClick={() => openBrace(oneBrace.id)}>
             ◢ Ändra snedslån
+          </button>
+        )}
+        {roofId && (
+          <button className="switch-butt" onClick={() => openRoof(roofId)}>
+            ⌂ Ändra taket
           </button>
         )}
         {canReorient && !loneBrace && (
@@ -2081,6 +2090,117 @@ function BraceBar() {
   )
 }
 
+/**
+ * Tak: type, pitch (whole degrees), eaves overhang, rafter profile and
+ * spacing, ridge board / which side is high, which way the ridge runs.
+ * Every change rebuilds the whole roof (first change = one undo step).
+ */
+function RoofBar() {
+  const re = useStore((s) => s.roofEdit)
+  const parts = useStore((s) => s.project.parts)
+  const applyRoof = useStore((s) => s.applyRoof)
+  const openRoof = useStore((s) => s.openRoof)
+  const removeRoof = useStore((s) => s.removeRoof)
+  const part = re ? parts.find((p) => p.roof?.id === re.id) : undefined
+  // Undone or removed: the bar goes with it
+  const gone = !!re && !part
+  useEffect(() => {
+    if (gone) openRoof(null)
+  }, [gone, openRoof])
+  const s = part?.roof
+  const r = useMemo(() => (s ? buildRoof(s, () => 'x') : null), [s])
+  if (!re || !s || !r) return null
+  const walls = s.type === 'pulpet' ? pitchFromWalls(s) : null
+  const stepper = (label: string, value: number, step: number, min: number, max: number, suffix: string, key: 'pitch' | 'overhang' | 'cc') => (
+    <div className="brace-row">
+      <span className="brace-name">{label}</span>
+      <button className="icon" onClick={() => applyRoof({ [key]: Math.max(min, value - step) })} disabled={value <= min} aria-label={`${label} mindre`}>
+        <Ic i={L.minus} />
+      </button>
+      <NumberField value={value} min={min} suffix={suffix} onCommit={(v) => applyRoof({ [key]: Math.max(min, Math.min(max, Math.round(v))) })} />
+      <button className="icon" onClick={() => applyRoof({ [key]: Math.min(max, value + step) })} disabled={value >= max} aria-label={`${label} större`}>
+        <Ic i={L.plus} />
+      </button>
+    </div>
+  )
+  return (
+    <div className="measure-top place-top">
+      <div className="place-banner move-bar brace-bar roof-bar" role="toolbar" aria-label="Tak">
+        <div className="bar-head" title="Sparrar ovanpå det markerade — ändra så byggs taket om">
+          <span className="bar-icon" aria-hidden>
+            ⌂
+          </span>
+          <strong>Tak</strong>
+          <button className="icon" onClick={removeRoof} title="Ta bort taket" aria-label="Ta bort taket">
+            <Ic i={L.trash} />
+          </button>
+          <button className="icon bar-close" onClick={() => openRoof(null)} aria-label="Stäng" title="Stäng">
+            <Ic i={L.close} />
+          </button>
+        </div>
+        <div className="move-steps" role="group" aria-label="Taktyp">
+          <button className={s.type === 'sadel' ? 'on' : ''} aria-pressed={s.type === 'sadel'} onClick={() => applyRoof({ type: 'sadel' })}>
+            Sadeltak
+          </button>
+          <button className={s.type === 'pulpet' ? 'on' : ''} aria-pressed={s.type === 'pulpet'} onClick={() => applyRoof({ type: 'pulpet' })}>
+            Pulpettak
+          </button>
+        </div>
+        {stepper('Lutning', s.pitch, 1, 3, 60, '°', 'pitch')}
+        {stepper('Takfot', s.overhang, 50, 0, 1000, 'mm', 'overhang')}
+        <div className="brace-row">
+          <select aria-label="Sparrar" value={s.profileId} onChange={(e) => applyRoof({ profileId: e.target.value })}>
+            {FRAME_PROFILES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {shortName(p).replace('x', '×')}
+              </option>
+            ))}
+          </select>
+          <span className="brace-name">c/c</span>
+          <button className="icon" onClick={() => applyRoof({ cc: Math.max(300, s.cc - 50) })} disabled={s.cc <= 300} aria-label="Tätare sparrar">
+            <Ic i={L.minus} />
+          </button>
+          <NumberField value={s.cc} min={300} suffix="mm" onCommit={(v) => applyRoof({ cc: Math.max(300, Math.min(1200, Math.round(v))) })} />
+          <button className="icon" onClick={() => applyRoof({ cc: Math.min(1200, s.cc + 50) })} disabled={s.cc >= 1200} aria-label="Glesare sparrar">
+            <Ic i={L.plus} />
+          </button>
+        </div>
+        <div className="brace-row">
+          {s.type === 'sadel' ? (
+            <label className="check">
+              <input type="checkbox" checked={s.ridge} onChange={(e) => applyRoof({ ridge: e.target.checked })} /> Nockbräda
+            </label>
+          ) : (
+            <button className="chip" onClick={() => applyRoof({ highFar: !s.highFar })} title="Byt vilken sida som är hög">
+              <Ic i={L.flipInPlace} /> Höga sidan
+            </button>
+          )}
+          <button className="chip" onClick={() => applyRoof({ axis: s.axis === 0 ? 2 : 0 })} title={s.type === 'sadel' ? 'Låt nocken gå åt andra hållet' : 'Låt taket luta åt andra hållet'}>
+            <Ic i={L.otherDirection} /> {s.type === 'sadel' ? 'Vrid nocken' : 'Vrid taket'}
+          </button>
+        </div>
+        <p className="bar-hint small">{r.problem ? `⚠ ${r.problem}` : roofSummary(s, r)}</p>
+        {r.highGap !== null && Math.abs(r.highGap) > 2 && (
+          <p className="bar-hint small warn-text">
+            {r.highGap < 0
+              ? `⚠ Sparrarna går ${-r.highGap} mm in i den höga väggen`
+              : `Den höga väggen når inte upp till sparrarna — ${r.highGap} mm kvar`}
+            {walls !== null && walls !== s.pitch && (
+              <>
+                {' · '}
+                <button className="link" onClick={() => applyRoof({ pitch: walls })}>
+                  Lutning från väggarna ({walls}°)
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {re.problem && <p className="bar-hint small warn-text">⚠ {re.problem}</p>}
+      </div>
+    </div>
+  )
+}
+
 /** Screws in a brace: one through each board into the brace's ends (owner 2026-12-12) */
 function BraceScrews({ braceId }: { braceId: string }) {
   const parts = useStore((s) => s.project.parts)
@@ -2598,7 +2718,7 @@ export function Viewport({
   const count = useStore((s) => s.selection.length)
   const lastDrag = useRef(0)
   const framing = useStore((s) => s.frameSheet !== null)
-  const bracing = useStore((s) => s.braceEdit !== null || s.braceFrom !== null)
+  const bracing = useStore((s) => s.braceEdit !== null || s.braceFrom !== null || s.roofEdit !== null)
   const parts = useStore((s) => s.project.parts)
   const groups = useStore((s) => s.project.groups)
   const steps = useMemo(() => buildSteps(parts, groups), [parts, groups])
@@ -2635,6 +2755,7 @@ export function Viewport({
     {mode === 'detaljer' && <ScaleBar />}
     <BracePrompt />
     <BraceBar />
+    <RoofBar />
     {framing && <FrameBar />}
     {showActions && <ActionBar />}
     {measureMode && (

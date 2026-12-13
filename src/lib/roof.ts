@@ -1,0 +1,244 @@
+/**
+ * Tak (owner 2026-12-13: "roofs for a greenhouse — sadeltak, angle …, as a
+ * function of its own"): rafters (sparrar) built on top of the selected
+ * walls / frame, like "Ram under skivan" builds a frame. The roof's settings
+ * live on every part it made (`part.roof`), so any of them reopens the bar
+ * and the whole roof is rebuilt on each change.
+ *
+ * Geometry, in the vertical plane across the ridge: each rafter's underside
+ * runs over the support's outer top edge, rising at `pitch`. Both ends are
+ * plumb cuts (vertical): at the eaves `overhang` mm out from the wall, at
+ * the ridge against the ridge board (nockbräda) or the other rafter. A
+ * plumb cut is `pitch` degrees off square, so both ends are cut at the
+ * pitch; the long point is on the underside at the eaves and on the top at
+ * the ridge. No bird's mouth (fågelmun) yet: the rafter rests on the edge.
+ */
+import { Vector3 } from 'three'
+import { getProfile } from './catalog'
+import { partBox, splitTilt, toAxisBox } from './geometry'
+import type { Part, Vec3 } from './types'
+
+export type RoofType = 'sadel' | 'pulpet'
+
+export interface RoofSettings {
+  /** Shared by every part of this roof */
+  id: string
+  type: RoofType
+  /** What it rests on: the supports' outer footprint (x, z) and the height of their tops by each edge */
+  base: { x0: number; x1: number; z0: number; z1: number; top: Edges; inner: Edges }
+  /** The ridge runs along x (0) or z (2); the roof slopes across the other way */
+  axis: 0 | 2
+  /** Whole degrees */
+  pitch: number
+  /** How far the rafters reach out past the wall, horizontally (mm) */
+  overhang: number
+  profileId: string
+  /** Rafter spacing, centre to centre (at most) */
+  cc: number
+  /** Sadeltak: a ridge board between the rafter pairs */
+  ridge: boolean
+  /** Pulpettak: the high side is the far one (x1/z1) */
+  highFar: boolean
+}
+
+/** A value per footprint edge */
+export interface Edges {
+  x0: number
+  x1: number
+  z0: number
+  z1: number
+}
+
+export interface RoofResult {
+  parts: Part[]
+  /** Rafters per side (sadeltak: pairs) */
+  count: number
+  rafterLength: number
+  /** Pulpettak: how much the high wall's top is under (+) or over (−) the rafters there */
+  highGap: number | null
+  problem?: string
+}
+
+const rad = (d: number) => (d * Math.PI) / 180
+const unit = (i: number) => new Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0)
+
+/** The supports' footprint and the tops along each edge (a part within 100 mm of an edge counts for it) */
+export function roofBase(parts: Part[]): RoofSettings['base'] | null {
+  const boxes = parts.filter((p) => !p.tilt).map((p) => toAxisBox(partBox(p)))
+  if (!boxes.length) return null
+  const x0 = Math.min(...boxes.map((b) => b.min[0]))
+  const x1 = Math.max(...boxes.map((b) => b.max[0]))
+  const z0 = Math.min(...boxes.map((b) => b.min[2]))
+  const z1 = Math.max(...boxes.map((b) => b.max[2]))
+  type B = { min: Vec3; max: Vec3 }
+  const near: Record<keyof Edges, (b: B) => boolean> = {
+    x0: (b) => b.min[0] <= x0 + 100,
+    x1: (b) => b.max[0] >= x1 - 100,
+    z0: (b) => b.min[2] <= z0 + 100,
+    z1: (b) => b.max[2] >= z1 - 100,
+  }
+  const by = (f: (k: keyof Edges, bs: B[]) => number): Edges => ({
+    x0: f('x0', boxes.filter(near.x0)),
+    x1: f('x1', boxes.filter(near.x1)),
+    z0: f('z0', boxes.filter(near.z0)),
+    z1: f('z1', boxes.filter(near.z1)),
+  })
+  return {
+    x0,
+    x1,
+    z0,
+    z1,
+    top: by((_, bs) => Math.max(...bs.map((b) => b.max[1]))),
+    // The wall's inner face at each edge (a rafter rising over a higher wall rests on that edge)
+    inner: by((k, bs) => {
+      const i = k[0] === 'x' ? 0 : 2
+      return k[1] === '0' ? Math.max(...bs.map((b) => b.max[i])) : Math.min(...bs.map((b) => b.min[i]))
+    }),
+  }
+}
+
+/** The two side tops across the span: [near edge, far edge] */
+function sideTops(s: RoofSettings): [number, number] {
+  return s.axis === 0 ? [s.base.top.z0, s.base.top.z1] : [s.base.top.x0, s.base.top.x1]
+}
+
+/** Horizontal run of a pulpettak from the low wall's outer edge to the high wall's inner edge */
+function pulpetRun(s: RoofSettings, highFar: boolean): number {
+  const b = s.base
+  return s.axis === 0 ? (highFar ? b.inner.z1 - b.z0 : b.z1 - b.inner.z0) : highFar ? b.inner.x1 - b.x0 : b.x1 - b.inner.x0
+}
+
+/**
+ * Pitch that makes a pulpettak rest on both walls, or null if they're level.
+ * Whole degrees, rounded up so the rafters clear the high wall (a few mm gap
+ * rather than going into it).
+ */
+export function pitchFromWalls(s: RoofSettings): number | null {
+  const [a, b] = sideTops(s)
+  const rise = Math.abs(b - a)
+  if (rise < 20) return null
+  const run = pulpetRun(s, b > a)
+  return Math.max(3, Math.min(60, Math.ceil((Math.atan(rise / run) * 180) / Math.PI - 1e-6)))
+}
+
+/** First settings for a roof on these supports: ridge along the long side, pulpet if one side is higher */
+export function defaultRoof(id: string, base: RoofSettings['base']): RoofSettings {
+  const axis: 0 | 2 = base.x1 - base.x0 >= base.z1 - base.z0 ? 0 : 2
+  const s: RoofSettings = { id, type: 'sadel', base, axis, pitch: 27, overhang: 200, profileId: 'konstruktion-45x120', cc: 600, ridge: true, highFar: false }
+  const walls = pitchFromWalls(s)
+  if (walls === null) return s
+  const [a, b] = sideTops(s)
+  return { ...s, type: 'pulpet', pitch: walls, highFar: b > a }
+}
+
+/**
+ * One rafter. `edge` = the support's outer edge (world coord along the span
+ * axis), `sgn` = which way the rafter rises (+1 towards larger coords),
+ * `hTail`/`hHead` = its plumb cuts, horizontally from the edge (tail < 0
+ * when it overhangs). `r` = its min coordinate along the ridge axis.
+ */
+function rafter(s: RoofSettings, id: string, name: string, r: number, edge: number, y: number, sgn: 1 | -1, hTail: number, hHead: number): Part {
+  const prof = getProfile(s.profileId)
+  const w = prof.width
+  const t = prof.thickness
+  const R = s.axis
+  const S = R === 0 ? 2 : 0
+  const th = rad(s.pitch)
+  const eS = unit(S).multiplyScalar(sgn)
+  const ex = eS.clone().multiplyScalar(Math.cos(th)).add(unit(1).multiplyScalar(Math.sin(th)))
+  const ez = eS.clone().multiplyScalar(-Math.sin(th)).add(unit(1).multiplyScalar(Math.cos(th)))
+  const ey = ez.clone().cross(ex)
+  // Along the underside: from the tail's plumb cut (its long point) to the head's top long point
+  const sTail = hTail / Math.cos(th)
+  const length = (hHead + w * Math.sin(th)) / Math.cos(th) - sTail
+  const origin = unit(S).multiplyScalar(edge).add(unit(1).multiplyScalar(y)).add(ex.clone().multiplyScalar(sTail))
+  origin.setComponent(R, ey.getComponent(R) > 0 ? r : r + t)
+  return {
+    id,
+    name,
+    profileId: s.profileId,
+    length: Math.round(length * 10) / 10,
+    position: origin.toArray().map((v) => Math.round(v * 1000) / 1000) as Vec3,
+    ...splitTilt(ex, ey, ez, R),
+    ends: [
+      { plane: 'face', angle: s.pitch },
+      { plane: 'face', angle: -s.pitch },
+    ],
+    roof: s,
+  }
+}
+
+/** The whole roof from its settings */
+export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
+  const prof = getProfile(s.profileId)
+  const R = s.axis
+  const [r0, r1] = R === 0 ? [s.base.x0, s.base.x1] : [s.base.z0, s.base.z1]
+  const [e0, e1] = R === 0 ? [s.base.z0, s.base.z1] : [s.base.x0, s.base.x1]
+  const span = e1 - e0
+  const along = r1 - r0
+  const empty = (problem: string): RoofResult => ({ parts: [], count: 0, rafterLength: 0, highGap: null, problem })
+  if (prof.kind !== 'board') return empty('Sparrarna ska vara virke')
+  if (span < 300) return empty('För smalt för ett tak')
+  if (along < prof.thickness) return empty('För kort för en sparre')
+  if (s.pitch < 3 || s.pitch > 60) return empty('Lutningen ska vara 3–60°')
+  const t = prof.thickness
+  const count = Math.max(2, Math.ceil((along - t) / s.cc) + 1)
+  const step = (along - t) / (count - 1)
+  const at = (k: number) => Math.round((r0 + k * step) * 10) / 10
+  const [top0, top1] = sideTops(s)
+  const th = rad(s.pitch)
+  const w = prof.width
+  const parts: Part[] = []
+  let rafterLength = 0
+  let highGap: number | null = null
+  if (s.type === 'sadel') {
+    const y = Math.max(top0, top1)
+    const hHead = span / 2 - (s.ridge ? t / 2 : 0)
+    for (let k = 0; k < count; k++) {
+      const a = rafter(s, ids(), `Sparre ${k + 1}a`, at(k), e0, y, 1, -s.overhang, hHead)
+      const b = rafter(s, ids(), `Sparre ${k + 1}b`, at(k), e1, y, -1, -s.overhang, hHead)
+      parts.push(a, b)
+      rafterLength = a.length
+    }
+    if (s.ridge) {
+      // Standing on edge between the pairs, its top level with the rafters' tops
+      const topY = y + hHead * Math.tan(th) + w / Math.cos(th)
+      const c = (e0 + e1) / 2
+      const min = [0, 0, 0] as Vec3
+      min[R] = r0
+      min[R === 0 ? 2 : 0] = c - t / 2
+      min[1] = topY - w
+      parts.push(placed({ id: ids(), name: 'Nockbräda', profileId: s.profileId, length: Math.round(along * 10) / 10, roof: s }, R, min))
+    }
+  } else {
+    const low = s.highFar ? top0 : top1
+    const high = s.highFar ? top1 : top0
+    const edge = s.highFar ? e0 : e1
+    const sgn = s.highFar ? 1 : -1
+    for (let k = 0; k < count; k++) {
+      const p = rafter(s, ids(), `Sparre ${k + 1}`, at(k), edge, low, sgn, -s.overhang, span + s.overhang)
+      parts.push(p)
+      rafterLength = p.length
+    }
+    // The rafters' underside over the high wall's inner edge, against that wall's top
+    highGap = Math.round(low + pulpetRun(s, s.highFar) * Math.tan(th) - high)
+  }
+  return { parts, count, rafterLength, highGap }
+}
+
+/** An axis-aligned board along axis R, standing on edge (width up), with its box min at `min` */
+function placed(p: Omit<Part, 'position' | 'rotation'>, R: 0 | 2, min: Vec3): Part {
+  const ex = unit(R)
+  const ez = unit(1)
+  const ey = ez.clone().cross(ex)
+  const part: Part = { ...p, position: [0, 0, 0], ...splitTilt(ex, ey, ez, R) }
+  const b = toAxisBox(partBox(part))
+  return { ...part, tilt: undefined, position: [0, 1, 2].map((i) => Math.round((min[i] - b.min[i]) * 1000) / 1000) as Vec3 }
+}
+
+/** "7 par sparrar · 2 985 mm · kapas 27° / 27°" */
+export function roofSummary(s: RoofSettings, r: RoofResult): string {
+  const mm = Math.round(r.rafterLength).toLocaleString('sv-SE')
+  const n = s.type === 'sadel' ? `${r.count} par sparrar` : `${r.count} sparrar`
+  return `${n} · ${mm} mm · kapas ${s.pitch}° / ${s.pitch}°`
+}

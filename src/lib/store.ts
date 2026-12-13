@@ -30,6 +30,7 @@ import {
 import { mergePrices, supplierEntries } from './prices'
 import { describePlacement, floorTapTarget, placementOptions, worldAxisOf, placeOnFloor, reorientOptions, samePlacement, sheetBetween, type Placement, type SheetCorner } from './place'
 import { placeOnSlope, slopeFaceAt } from './slope'
+import { buildRoof, defaultRoof, roofBase, type RoofSettings } from './roof'
 import { braceBoards, buildBrace, defaultBrace, followBraces, remapBrace, braceKind, NOT_BRACEABLE } from './brace'
 import { DEFAULT_SNAP_TYPES } from './snap'
 import type {
@@ -98,6 +99,13 @@ interface State {
   braceEdit: { id: string; started: boolean; problem?: string } | null
   openBrace: (id: string | null) => void
   applyBrace: (patch: Partial<BraceSettings>) => void
+  /** Tak: the roof whose bar is open (its id); `started` = its first change is already an undo step */
+  roofEdit: { id: string; started: boolean; problem?: string } | null
+  /** Build a roof on the selection (or the whole build) and open its bar */
+  addRoof: () => void
+  openRoof: (id: string | null) => void
+  applyRoof: (patch: Partial<RoofSettings>) => void
+  removeRoof: () => void
   scaleFace: ScaleFace | null
   setScaleMode: (on: boolean) => void
   setScaleFace: (f: ScaleFace | null) => void
@@ -414,6 +422,7 @@ const leaveModes = (): Partial<State> => ({
   scaleMode: false,
   braceFrom: null,
   braceEdit: null,
+  roofEdit: null,
   lockPrompt: null,
 })
 
@@ -577,6 +586,65 @@ export const useStore = create<State>()(
           // Selected without counting as a pick, so the Del panel doesn't open over the bar
           editParts((ps) => [...ps, part])
           set({ selection: [part.id], braceFrom: null, braceEdit: { id: part.id, started: true } })
+        },
+        roofEdit: null,
+        addRoof: () => {
+          const { project, selection } = get()
+          const chosen = project.parts.filter((p) => selection.includes(p.id) && !p.roof)
+          const base = roofBase(chosen.length ? chosen : project.parts.filter((p) => !p.roof))
+          if (!base) return
+          const s = defaultRoof(uid(), base)
+          const r = buildRoof(s, uid)
+          if (!r.parts.length) {
+            set({ notice: r.problem ?? 'Det går inte att bygga ett tak här' })
+            return
+          }
+          if (blocked()) return
+          const parts = r.parts.map((p) => ({ ...p, groupId: s.id }))
+          edit((snap) => ({ ...snap, groups: [...snap.groups, { id: s.id, name: 'Tak' }], parts: [...snap.parts, ...parts] }), [])
+          set({
+            selection: parts.map((p) => p.id),
+            roofEdit: { id: s.id, started: true },
+            braceFrom: null,
+            braceEdit: null,
+            frameSheet: null,
+            placeProfile: null,
+            moveMode: false,
+            rotateMode: false,
+            mirrorMode: false,
+            measureMode: false,
+          })
+        },
+        openRoof: (id) =>
+          set({
+            roofEdit: id ? { id, started: false } : null,
+            ...(id ? { braceFrom: null, braceEdit: null, frameSheet: null, scaleMode: false, scaleFace: null, jointMode: false, moveMode: false, rotateMode: false, mirrorMode: false, measureMode: false, placeProfile: null } : {}),
+          }),
+        applyRoof: (patch) => {
+          const re = get().roofEdit
+          const old = re && get().project.parts.find((p) => p.roof?.id === re.id)
+          if (!re || !old?.roof) return
+          const s = { ...old.roof, ...patch }
+          const r = buildRoof(s, uid)
+          if (!r.parts.length) {
+            set({ roofEdit: { ...re, problem: r.problem } })
+            return
+          }
+          const groupId = old.groupId
+          const parts = r.parts.map((p) => ({ ...p, groupId }))
+          const apply = (snap: Snapshot): Snapshot => ({ ...snap, parts: [...snap.parts.filter((p) => p.roof?.id !== re.id), ...parts] })
+          const ids = parts.map((p) => p.id)
+          if (!re.started) {
+            edit(apply, ids)
+            if (!isLocked(get().project)) set({ roofEdit: { id: re.id, started: true } })
+          } else if (!blocked())
+            set((st) => ({ project: { ...st.project, ...pruneGroups(apply({ parts: st.project.parts, groups: st.project.groups, screwEdits: st.project.screwEdits })) }, selection: ids, roofEdit: { id: re.id, started: true } }))
+        },
+        removeRoof: () => {
+          const re = get().roofEdit
+          if (!re) return
+          edit((snap) => ({ ...snap, parts: snap.parts.filter((p) => p.roof?.id !== re.id) }), [])
+          set({ roofEdit: null })
         },
         openBrace: (id) =>
           set({
@@ -1035,6 +1103,7 @@ export const useStore = create<State>()(
             frameOf: p.frameOf ? newIds.get(p.frameOf) : undefined,
             rip: p.rip ? { ...p.rip, id: `${p.rip.id}-m` } : undefined,
             brace: remapBrace(p, newIds),
+            roof: undefined, // a copied roof part is a plain board
           }))
           edit(
             (snap) => ({ parts: [...snap.parts, ...copies], groups: [...snap.groups, ...groupMap.values()] }),
@@ -1063,6 +1132,7 @@ export const useStore = create<State>()(
             // a frame board copied without its sheet becomes a plain board
             frameOf: p.frameOf ? newIds.get(p.frameOf) : undefined,
             brace: remapBrace(p, newIds),
+            roof: undefined, // a copied roof part is a plain board
           }))
           edit(
             (snap) => ({ parts: [...snap.parts, ...copies], groups: [...snap.groups, ...groupMap.values()] }),

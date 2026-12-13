@@ -378,7 +378,8 @@ export function analyse(allParts: Part[], purpose: Purpose): Analysis {
     }
     if (onFloor) continue
     if (!supports.length) {
-      floating.push(p.id)
+      // A roof's ridge board is held by its (tilted) rafters, which this box model doesn't see
+      if (!p.roof) floating.push(p.id)
       continue
     }
     // Spread loads go to the supports in proportion; point loads to the nearest support

@@ -51,6 +51,7 @@ export function Catalog({ parts = true }: { parts?: boolean }) {
         tjocklek är låst men längd och bredd är fria.
       </Info>
       <BraceButton />
+      <RoofButton />
       {BOARD_CATEGORIES.map((cat) => (
         <Category key={cat} cat={cat} />
       ))}
@@ -79,6 +80,27 @@ function BraceButton() {
       title="En sned bräda mellan två brädor som står mittemot varandra, eller som möts i ett hörn"
     >
       ◢ Snedslå mellan två brädor
+    </button>
+  )
+}
+
+/** Tak: rafters on top of the selection, or the whole build */
+function RoofButton() {
+  const addRoof = useStore((s) => s.addRoof)
+  const requestPanel = useStore((s) => s.requestPanel)
+  const any = useStore((s) => s.project.parts.some((p) => !p.roof))
+  const chosen = useStore((s) => s.selection.length > 0)
+  if (!any) return null
+  return (
+    <button
+      className="scale-start"
+      onClick={() => {
+        requestPanel(false)
+        addRoof()
+      }}
+      title="Sadeltak eller pulpettak: sparrar som vilar på väggarnas överkant"
+    >
+      ⌂ Tak ovanpå {chosen ? 'det markerade' : 'bygget'}
     </button>
   )
 }
