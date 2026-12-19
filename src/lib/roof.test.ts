@@ -173,4 +173,48 @@ describe('tak (owner 2026-12-13)', () => {
       }
     }
   })
+  it('a level foot (vågrätt snitt): the rafters lie flat on the wall’s top from its outer edge, no takfot (owner 2026-12-19)', () => {
+    const post = (id: string, x: number, z: number): Part => ({ id, name: id, profileId: 'konstruktion-45x45', length: 1800, position: [x, 0, z], rotation: [0, 0, 1] })
+    const posts = [post('a', 0, 0), post('b', 1155, 0), post('c', 0, 755), post('d', 1155, 755)]
+    for (const support of [[near, far], posts]) {
+      for (const pitch of [27, 45, 60]) {
+        const s: RoofSettings = { ...defaultRoof('t', roofBase(support)!), pitch, foot: 'level' }
+        const r = buildRoof(s, ids)
+        expect(r.problem).toBeUndefined()
+        expect(r.seat).toBe(0)
+        expect(r.mouthDeep).toBeUndefined()
+        expect(roofSummary(s, r)).toContain(`kapas vågrätt / ${pitch}°`)
+        const outer = support === posts ? [0, 800] : [0, 2000]
+        for (const p of r.parts.filter((q) => q.name.startsWith('Sparre'))) {
+          expect(p.cutouts).toBeUndefined()
+          const w = 120
+          const depth = w / tan(pitch)
+          expect(p.ends![0]).toEqual({ plane: 'face', angle: -(90 - pitch) })
+          // The cut face: from the top corner (on the wall's outer edge) to the underside, all at the wall's top
+          const tip = world(p, [0, 0, w])
+          const under = world(p, [depth, 0, 0])
+          expect(tip[1]).toBeCloseTo(1800, 1)
+          expect(under[1]).toBeCloseTo(1800, 1)
+          expect(outer.some((o) => Math.abs(tip[2] - o) < 0.01)).toBe(true)
+          expect(Math.abs(under[2] - tip[2])).toBeCloseTo(w / Math.sin((pitch * Math.PI) / 180), 1)
+          expect(overlapsOf(p, support)).toEqual([])
+        }
+        const ridge = r.parts.find((q) => q.name === 'Nockbräda')!
+        for (const p of r.parts.filter((q) => q.name.startsWith('Sparre'))) expect(overlapsOf(p, [ridge])).toEqual([])
+      }
+    }
+  })
+
+  it('a level foot on a pulpettak: the low wall gets the level cut, the walls’ pitch still fits', () => {
+    const high = at('far', 'konstruktion-45x95', 2400, [0, 0, 0], [0, 2255, 1905])
+    const s0 = defaultRoof('t', roofBase([near, high])!)
+    const s: RoofSettings = { ...s0, foot: 'level' }
+    const r = buildRoof(s, ids)
+    expect(r.problem).toBeUndefined()
+    for (const p of r.parts) {
+      expect(p.ends![0]!.angle).toBeCloseTo(-(90 - s.pitch))
+      expect(world(p, [0, 0, 120])[1]).toBeCloseTo(1800, 1)
+      expect(overlapsOf(p, [near])).toEqual([])
+    }
+  })
 })

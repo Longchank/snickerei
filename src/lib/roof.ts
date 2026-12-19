@@ -44,6 +44,13 @@ export interface RoofSettings {
   ridge: boolean
   /** Pulpettak: the high side is the far one (x1/z1) */
   highFar: boolean
+  /**
+   * How the rafters' feet sit on the wall: a bird's mouth (default) or one
+   * level cut straight across, resting flat on the wall's top with no takfot
+   * (owner 2026-12-19: better at steep pitches, where a bird's mouth cuts
+   * too deep).
+   */
+  foot?: 'level'
 }
 
 /** A value per footprint edge */
@@ -67,6 +74,8 @@ export interface RoofResult {
   seat?: number
   /** The bird's mouth cuts more than a third of the rafter away: how deep (mm, square to the rafter) */
   mouthDeep?: number
+  /** The rafters end in a level cut on the (low) wall: its length along the wall's top (mm) */
+  levelSeat?: number
   /** Sadeltak with a ridge board: its profile, deep enough for the rafters' plumb cut */
   ridgeProfileId?: string
   /** The ridge board is less deep than the plumb cut (no deeper board in the catalog) */
@@ -157,14 +166,24 @@ export function seatLength(wallDepth: number, rafterWidth: number, pitch: number
 /** How deep a bird's mouth with this seat cuts into the rafter, square to it (mm) */
 export const mouthCut = (seat: number, pitch: number) => Math.round(seat * Math.sin(rad(pitch)))
 
+/**
+ * How far below the wall's top the rafters' underside is at the wall's
+ * outer edge: a bird's mouth lowers it by seat · tan; a level foot puts the
+ * rafter's top corner on the outer edge, so the underside is w / cos lower.
+ */
+function footDrop(foot: RoofSettings['foot'], seat: number, w: number, pitch: number): number {
+  return foot === 'level' ? w / Math.cos(rad(pitch)) : seat * Math.tan(rad(pitch))
+}
+
 /** Pulpettak: the low wall's seat and how far the rafters' underside clears the high wall's inner top edge (− = into it) */
 function pulpetFit(s: RoofSettings, pitch: number, highFar: boolean): { seat: number; gap: number } {
   const [a, b] = sideTops(s)
   const [low, high] = highFar ? [a, b] : [b, a]
   const depth = wallDepths(s)[highFar ? 0 : 1]
-  const seat = seatLength(depth, getProfile(s.profileId).width, pitch)
+  const w = getProfile(s.profileId).width
   const tan = Math.tan(rad(pitch))
-  return { seat, gap: low - seat * tan + pulpetRun(s, highFar) * tan - high }
+  const seat = s.foot === 'level' ? 0 : seatLength(depth, w, pitch)
+  return { seat, gap: low - footDrop(s.foot, seat, w, pitch) + pulpetRun(s, highFar) * tan - high }
 }
 
 /**
@@ -208,6 +227,7 @@ function rafter(
   hTail: number,
   hHead: number,
   mouths: { at: number; drop: number }[] = [],
+  level = false,
 ): Part {
   const prof = getProfile(s.profileId)
   const w = prof.width
@@ -233,7 +253,8 @@ function rafter(
     position: origin.toArray().map((v) => Math.round(v * 1000) / 1000) as Vec3,
     ...splitTilt(ex, ey, ez, R),
     ends: [
-      { plane: 'face', angle: s.pitch },
+      // A level foot: the top corner is the long point, the cut lies flat on the wall
+      level ? { plane: 'face', angle: -(90 - s.pitch) } : { plane: 'face', angle: s.pitch },
       { plane: 'face', angle: -s.pitch },
     ],
     ...(cutouts.length ? { cutouts } : {}),
@@ -288,17 +309,19 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
   let ridgeShort: number | undefined
   let seat = 0
   let highDeep = false
+  const level = s.foot === 'level'
+  // A level foot starts at the wall's outer edge (its local x = 0 lies w · sin inside it, on the underside's line)
+  const tail = level ? w * Math.sin(th) : -s.overhang
   if (s.type === 'sadel') {
     // Both sides sit equally deep, so the pairs meet at the ridge
     const [d0, d1] = wallDepths(s)
-    seat = seatLength(Math.min(d0, d1), w, s.pitch)
-    const drop = seat * Math.tan(th)
-    const y = Math.max(top0, top1) - drop
+    seat = level ? 0 : seatLength(Math.min(d0, d1), w, s.pitch)
+    const y = Math.max(top0, top1) - footDrop(s.foot, seat, w, s.pitch)
     const hHead = span / 2 - (s.ridge ? t / 2 : 0)
-    const mouth = [{ at: 0, drop }]
+    const mouth = level ? [] : [{ at: 0, drop: seat * Math.tan(th) }]
     for (let k = 0; k < count; k++) {
-      const a = rafter(s, ids(), `Sparre ${k + 1}a`, at(k), e0, y, 1, -s.overhang, hHead, mouth)
-      const b = rafter(s, ids(), `Sparre ${k + 1}b`, at(k), e1, y, -1, -s.overhang, hHead, mouth)
+      const a = rafter(s, ids(), `Sparre ${k + 1}a`, at(k), e0, y, 1, tail, hHead, mouth, level)
+      const b = rafter(s, ids(), `Sparre ${k + 1}b`, at(k), e1, y, -1, tail, hHead, mouth, level)
       parts.push(a, b)
       rafterLength = a.length
     }
@@ -325,9 +348,9 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
     const drop = seat * Math.tan(th)
     // Into the high wall: a bird's mouth there too, unless that would cut too deep
     highDeep = fit.gap < -0.5 && -fit.gap * Math.cos(th) > w / 2
-    const mouths = [{ at: 0, drop }, ...(fit.gap < -0.5 && !highDeep ? [{ at: pulpetRun(s, s.highFar), drop: -fit.gap }] : [])]
+    const mouths = [...(level ? [] : [{ at: 0, drop }]), ...(fit.gap < -0.5 && !highDeep ? [{ at: pulpetRun(s, s.highFar), drop: -fit.gap }] : [])]
     for (let k = 0; k < count; k++) {
-      const p = rafter(s, ids(), `Sparre ${k + 1}`, at(k), edge, low - drop, sgn, -s.overhang, span + s.overhang, mouths)
+      const p = rafter(s, ids(), `Sparre ${k + 1}`, at(k), edge, low - footDrop(s.foot, seat, w, s.pitch), sgn, tail, span + s.overhang, mouths, level)
       parts.push(p)
       rafterLength = p.length
     }
@@ -336,7 +359,8 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
   }
   const cut = mouthCut(seat, s.pitch)
   const mouthDeep = cut > w / 3 + 0.5 ? cut : undefined
-  return { parts, count, rafterLength, highGap, highDeep, seat, mouthDeep, ridgeProfileId, ridgeShort }
+  const levelSeat = level ? Math.round(w / Math.sin(th)) : undefined
+  return { parts, count, rafterLength, highGap, highDeep, seat, mouthDeep, levelSeat, ridgeProfileId, ridgeShort }
 }
 
 /** An axis-aligned board along axis R, standing on edge (width up), with its box min at `min` */
@@ -355,5 +379,6 @@ export function roofSummary(s: RoofSettings, r: RoofResult): string {
   const n = s.type === 'sadel' ? `${r.count} par sparrar` : `${r.count} sparrar`
   const ridge = r.ridgeProfileId ? ` · nock ${getProfile(r.ridgeProfileId).name}` : ''
   const mouth = r.seat ? ' · fågelmun' : ''
-  return `${n} · ${mm} mm · kapas ${s.pitch}° / ${s.pitch}°${mouth}${ridge}`
+  const foot = r.levelSeat ? `kapas vågrätt / ${s.pitch}°` : `kapas ${s.pitch}° / ${s.pitch}°`
+  return `${n} · ${mm} mm · ${foot}${mouth}${ridge}`
 }

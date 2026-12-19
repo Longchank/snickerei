@@ -2147,7 +2147,15 @@ function RoofBar() {
           </button>
         </div>
         {stepper('Lutning', s.pitch, 1, 3, 60, '°', 'pitch')}
-        {stepper('Takfot', s.overhang, 50, 0, 1000, 'mm', 'overhang')}
+        <div className="move-steps" role="group" aria-label="Sparrarnas fot">
+          <button className={s.foot !== 'level' ? 'on' : ''} aria-pressed={s.foot !== 'level'} onClick={() => applyRoof({ foot: undefined })} title="Lodrätt + vågrätt snitt där sparren vilar på väggen, med takfot">
+            Fågelmun
+          </button>
+          <button className={s.foot === 'level' ? 'on' : ''} aria-pressed={s.foot === 'level'} onClick={() => applyRoof({ foot: 'level' })} title="Sparren kapas vågrätt och ligger plant på väggen, utan takfot">
+            Vågrätt snitt
+          </button>
+        </div>
+        {(s.foot !== 'level' || s.type === 'pulpet') && stepper(s.foot === 'level' ? 'Takfot (höga sidan)' : 'Takfot', s.overhang, 50, 0, 1000, 'mm', 'overhang')}
         <div className="brace-row">
           <select aria-label="Sparrar" value={s.profileId} onChange={(e) => applyRoof({ profileId: e.target.value })}>
             {FRAME_PROFILES.map((p) => (
@@ -2197,7 +2205,10 @@ function RoofBar() {
         )}
         {!!r.mouthDeep && (
           <p className="bar-hint small warn-text">
-            ⚠ Fågelmunnen skär bort {r.mouthDeep} av sparrens {getProfile(s.profileId).width} mm — välj högre sparrar eller flackare lutning
+            ⚠ Fågelmunnen skär bort {r.mouthDeep} av sparrens {getProfile(s.profileId).width} mm — välj högre sparrar, flackare lutning eller{' '}
+            <button className="link" onClick={() => applyRoof({ foot: 'level' })}>
+              vågrätt snitt
+            </button>
           </p>
         )}
         {!!r.ridgeShort && (
