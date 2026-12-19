@@ -87,8 +87,7 @@ comments in English).
   only Ny fog (by hand) screws a board placed on an angled cut; the
   suggestions (`planScrews`) skip tilted parts except Snedslå ends.
 - **Tak, next steps** (first version 2026-12-13, see Tak below): the
-  roof doesn't follow its walls yet (base stored when made); no bird's
-  mouth (fågelmun) — rafters rest on the wall's outer edge; no gable
+  roof doesn't follow its walls yet (base stored when made); no gable
   overhang; no covering (polykarbonat/plywood/läkt); the strength
   analysis doesn't carry roof weight to the walls and has no snow load;
   no screw suggestions for rafters (Ny fog by hand works); valmat tak
@@ -980,6 +979,21 @@ comments in English).
   `overhang` past the high wall too and `highGap` = rafters' underside
   over the high wall's inner edge minus its top (bar: "går N mm in i den
   höga väggen" / "når inte upp … N mm kvar" + "Lutning från väggarna").
+  **Fågelmun** (owner 2026-12-19: "kör A, även med takfot, det blir mera
+  stabilt"): every rafter sits on its wall with a bird's mouth — plumb
+  cut in line with the wall's outside, level seat on its top;
+  `seatLength` = min(wall depth from `base.inner`, a third of the rafter
+  deep: w / 3 / sin pitch), sadel uses the shallower side for both. The
+  rafter is lowered by seat · tan pitch (so the roof sits lower). With
+  takfot 0 the tail's plumb cut is the mouth's plumb cut. Pulpet: low wall
+  seat; `pitchFromWalls` = the steepest whole degree whose rafters still
+  reach the high wall (`pulpetFit`), which then gets a small mouth too
+  (`highDeep` warning if that would cut over a third). Stored as
+  `part.cutouts` (`Cutout` = local x/z polygon through the thickness, with
+  a cut-list `label` "Fågelmun 45 mm lodrätt × 88 mm vågrätt, 224 mm från
+  början (längs undersidan)"): `isCutAway` (so no clash with the plate),
+  `cutters` (CSG), `describeCuts`, mirrored in `mirrorPart`. Summary
+  "… kapas 27° / 27° · fågelmun · nock 45x145".
   Every roof part carries `part.roof` (settings, `roof.id` = its group
   "Tak"); `applyRoof(patch)` rebuilds all of them (first change from a
   reopened bar = one undo step, later ones replace it, like FrameBar);

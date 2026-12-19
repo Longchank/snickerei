@@ -218,7 +218,7 @@ function PartMesh({ part, selected, register, tint }: { part: Part; selected: bo
   }, [part.id, register])
   const prof = getProfile(part.profileId)
   const size = partSize(part)
-  const key = `${size.join('x')}|${JSON.stringify([part.notches, part.ends, part.rip])}`
+  const key = `${size.join('x')}|${JSON.stringify([part.notches, part.ends, part.rip, part.cutouts])}`
   const geometry = useMemo(() => partGeometry(part, size), [key])
   useEffect(() => () => geometry.dispose(), [geometry])
   const quaternion = useMemo(() => partQuat(part), [part.rotation, part.tilt])
@@ -2180,10 +2180,10 @@ function RoofBar() {
           </button>
         </div>
         <p className="bar-hint small">{r.problem ? `⚠ ${r.problem}` : roofSummary(s, r)}</p>
-        {r.highGap !== null && Math.abs(r.highGap) > 2 && (
+        {r.highGap !== null && (r.highGap > 2 || r.highDeep) && (
           <p className="bar-hint small warn-text">
             {r.highGap < 0
-              ? `⚠ Sparrarna går ${-r.highGap} mm in i den höga väggen`
+              ? `⚠ Sparrarna går ${-r.highGap} mm in i den höga väggen — för djupt för en fågelmun`
               : `Den höga väggen når inte upp till sparrarna — ${r.highGap} mm kvar`}
             {walls !== null && walls !== s.pitch && (
               <>

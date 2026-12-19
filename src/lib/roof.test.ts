@@ -46,7 +46,8 @@ describe('tak (owner 2026-12-13)', () => {
       // Tail long point: 200 mm out from the wall, on the underside
       const tail = world(p, [0, 0, 0])
       expect(Math.abs(tail[2] - 1000)).toBeCloseTo(1200, 0)
-      expect(tail[1]).toBeCloseTo(1800 - 200 * tan(27), 0)
+      // Lowered by the bird's mouth: an 88 mm seat (a third of 120 deep) at 27°
+      expect(tail[1]).toBeCloseTo(1800 - 88 * tan(27) - 200 * tan(27), 0)
       // Head long point: on top, against the ridge board's side, level with its top
       const head = world(p, [p.length, 0, w])
       expect(Math.abs(head[2] - 1000)).toBeCloseTo(22.5, 0)
@@ -66,7 +67,7 @@ describe('tak (owner 2026-12-13)', () => {
     const b = toAxisBox(partBox(ridge))
     expect(b.min[0]).toBeCloseTo(0, 1)
     expect(b.max[0]).toBeCloseTo(2400, 1)
-    expect(roofSummary(s, r)).toMatch(/^5 par sparrar · .* mm · kapas 27° \/ 27° · nock 45x145$/)
+    expect(roofSummary(s, r)).toMatch(/^5 par sparrar · .* mm · kapas 27° \/ 27° · fågelmun · nock 45x145$/)
   })
 
   it('sadeltak without a ridge board: the rafters meet in the middle', () => {
@@ -89,9 +90,11 @@ describe('tak (owner 2026-12-13)', () => {
     expect(Number.isInteger(s.pitch)).toBe(true)
     const r = buildRoof(s, ids)
     expect(r.count).toBe(5)
-    // Rounded up: a few mm above the high wall, never into it
-    expect(r.highGap).toBeGreaterThanOrEqual(0)
-    expect(r.highGap).toBeLessThan(40)
+    // The steepest whole degree that still reaches the high wall: a small bird's mouth there
+    expect(r.highGap).toBeLessThanOrEqual(0)
+    expect(r.highGap).toBeGreaterThan(-40)
+    expect(r.highDeep).toBe(false)
+    expect(r.parts[0].cutouts).toHaveLength(r.highGap! < 0 ? 2 : 1)
     for (const p of r.parts) expect(overlapsOf(p, [near, high])).toEqual([])
     // Too flat: the rafters would go into the high wall
     const flat = buildRoof({ ...s, pitch: s.pitch - 3 } as RoofSettings, ids)
@@ -124,5 +127,28 @@ describe('tak (owner 2026-12-13)', () => {
     const steep = buildRoof({ ...defaultRoof('t', roofBase([near, far])!), pitch: 60 }, ids)
     expect(steep.ridgeProfileId).toBe('konstruktion-45x220')
     expect(steep.ridgeShort).toBe(20)
+  })
+
+  it('every rafter sits on its wall with a bird’s mouth, with or without an overhang', () => {
+    for (const overhang of [200, 0]) {
+      const s = { ...defaultRoof('t', roofBase([near, far])!), overhang }
+      const r = buildRoof(s, ids)
+      expect(r.seat).toBe(88)
+      for (const p of r.parts.filter((q) => q.name.startsWith('Sparre'))) {
+        const [m] = p.cutouts!
+        // The corner of the cut: in line with the wall's outside, on the plate's top
+        const c = world(p, [m.points[0][0], 0, m.points[0][1]])
+        expect(c[1]).toBeCloseTo(1800, 0)
+        expect(Math.min(Math.abs(c[2]), Math.abs(c[2] - 2000))).toBeCloseTo(0, 0)
+        // The rafter rests on the plate, not in it
+        expect(overlapsOf(p, [near, far])).toEqual([])
+        expect(m.label).toBe(`Fågelmun 45 mm lodrätt × 88 mm vågrätt, ${overhang ? 224 : 0} mm från början (längs undersidan)`)
+      }
+      // Without an overhang the plumb end is the bird's mouth's plumb cut
+      if (!overhang) {
+        const p = r.parts[0]
+        expect(Math.abs(world(p, [0, 0, 0])[2])).toBeCloseTo(0, 0)
+      }
+    }
   })
 })

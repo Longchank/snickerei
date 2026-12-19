@@ -70,6 +70,8 @@ export interface Part {
   groupId?: string
   /** Material removed from the part (joints), in the part's local coordinates */
   notches?: Notch[]
+  /** Shapes sawn out through the whole thickness (fågelmun), in local x/z */
+  cutouts?: Cutout[]
   /** Angled cuts at the start (x = 0) and end (x = length); null/absent = square */
   ends?: [EndCut | null, EndCut | null]
   /** This part is one half of a board ripped lengthwise at an angle (French cleat) */
@@ -133,6 +135,16 @@ export interface Notch {
   kind: 'urtag' | 'halvt'
   /** Name of the part this joint is with, for the cut list */
   withName?: string
+}
+
+/**
+ * A polygon in the part's local x/z plane, removed through the whole
+ * thickness (y). Used for a rafter's bird's mouth (fågelmun).
+ */
+export interface Cutout {
+  points: [number, number][]
+  /** For the cut list, e.g. "Fågelmun 88 × 45 mm, 512 mm från början" */
+  label: string
 }
 
 /** A named assembly of parts, e.g. "Ben" or "Sits". */

@@ -5,7 +5,7 @@
  */
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { eulerOf, partBox, partSize, toAxisBox } from './geometry'
-import type { EndCut, Part, Rip, Vec3 } from './types'
+import type { Cutout, EndCut, Part, Rip, Vec3 } from './types'
 
 const EPS = 0.5
 const rad = (deg: number) => (deg * Math.PI) / 180
@@ -47,12 +47,31 @@ export function isCutAway(part: Part, p: Vec3, onLine = false): boolean {
     const u = i === 0 ? p[0] : size[0] - p[0]
     if (u < cutDepth(cut, p[axis], size[axis]) + tol) return true
   }
+  for (const c of part.cutouts ?? []) if (inCutout(c, p[0], p[2], tol)) return true
   if (part.rip) {
     const c = ripCentre(part.rip, p[1], size)
     const k = part.rip.kerf / 2
     if (part.rip.half === 0 ? p[2] > c - k - tol : p[2] < c + k + tol) return true
   }
   return false
+}
+
+/** Inside the polygon, grown (tol > 0) or shrunk (tol < 0) by |tol| */
+function inCutout(c: Cutout, x: number, z: number, tol: number): boolean {
+  const pts = c.points
+  let inside = false
+  let near = Infinity
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, zi] = pts[i]
+    const [xj, zj] = pts[j]
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
+    const dx = xj - xi
+    const dz = zj - zi
+    const len2 = dx * dx + dz * dz || 1
+    const t = Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / len2))
+    near = Math.min(near, Math.hypot(x - (xi + t * dx), z - (zi + t * dz)))
+  }
+  return tol >= 0 ? inside || near <= tol : inside && near >= -tol
 }
 
 /**
@@ -85,6 +104,7 @@ export function cutters(part: Part): Cutter[] {
     if (i === 1) pts = pts.map(([u, v]) => [size[0] - u, v])
     out.push({ basis: cut.plane === 'face' ? 'xz' : 'xy', points: pts })
   })
+  for (const c of part.cutouts ?? []) out.push({ basis: 'xz', points: c.points })
   if (part.rip) {
     const [, t, w] = size
     const k = part.rip.kerf / 2
@@ -198,5 +218,6 @@ export function describeCuts(part: Part): string[] {
     const how = cut.plane === 'face' ? 'Gering' : 'Gering på högkant'
     notes.push(`${how} ${fmtDeg(cut.angle)} i ${where[i]} (längden mätt på långsidan)`)
   })
+  for (const c of part.cutouts ?? []) notes.push(c.label)
   return notes
 }

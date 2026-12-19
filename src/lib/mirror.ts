@@ -36,6 +36,11 @@ export function mirrorPart(part: Part, axis: Axis, at: number): Part {
     max[k] = size[k] - n.min[k]
     return { ...n, min, max }
   })
+  // Cutouts lie in local x/z: mirrored along x or z, unchanged across the thickness
+  const cutouts = part.cutouts?.map((c) => ({
+    ...c,
+    points: c.points.map(([x, z]) => (k === 0 ? [size[0] - x, z] : k === 2 ? [x, size[2] - z] : [x, z]) as [number, number]),
+  }))
   let rip = part.rip
   if (rip && k !== 0) rip = { ...rip, angle: -rip.angle, half: k === 2 ? ((1 - rip.half) as 0 | 1) : rip.half }
   const b = toAxisBox(partBox(part))
@@ -47,6 +52,7 @@ export function mirrorPart(part: Part, axis: Axis, at: number): Part {
     position,
     ...(part.ends ? { ends } : {}),
     ...(part.notches ? { notches } : {}),
+    ...(part.cutouts ? { cutouts } : {}),
     ...(part.rip ? { rip } : {}),
   }
 }
