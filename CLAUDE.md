@@ -971,8 +971,12 @@ comments in English).
   `splitTilt`, underside over the support's outer top edge, flush with
   the gable ends, plumb cuts both ends = `ends` face ±pitch (long point
   underside at the eaves, top at the ridge), length on the long side;
-  sadel heads stop at the nockbräda (standing on edge, same profile, top
-  level with the rafters' tops) or meet in the middle; pulpet reaches
+  sadel heads stop at the nockbräda (standing on edge, top level with the
+  rafters' tops; **its depth covers the plumb cut** — owner report
+  2026-12-19: `ridgeProfile` picks the same sort/thickness with the
+  smallest width ≥ w / cos pitch, e.g. 45×120 → 45×145 at 27°, 45×170 at
+  45°; the widest if none, with a bar warning `ridgeShort`; the summary
+  ends "· nock 45x145") or meet in the middle; pulpet reaches
   `overhang` past the high wall too and `highGap` = rafters' underside
   over the high wall's inner edge minus its top (bar: "går N mm in i den
   höga väggen" / "når inte upp … N mm kvar" + "Lutning från väggarna").

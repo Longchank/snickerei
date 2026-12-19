@@ -57,11 +57,16 @@ describe('tak (owner 2026-12-13)', () => {
       // No clash with the plates, the ridge or the rafter next to it
       expect(overlapsOf(p, [near, far, ridge])).toEqual([])
     }
+    // The ridge board covers the whole plumb cut: 120 / cos 27° = 135 → 45x145
+    expect(ridge.profileId).toBe('konstruktion-45x145')
+    const rb = toAxisBox(partBox(ridge))
+    const plumbLow = world(rafters[0], [rafters[0].length - w * tan(27), 0, 0])
+    expect(rb.min[1]).toBeLessThanOrEqual(plumbLow[1] + 0.5)
     // Rafters flush with the gable ends
     const b = toAxisBox(partBox(ridge))
     expect(b.min[0]).toBeCloseTo(0, 1)
     expect(b.max[0]).toBeCloseTo(2400, 1)
-    expect(roofSummary(s, r)).toMatch(/^5 par sparrar · .* mm · kapas 27° \/ 27°$/)
+    expect(roofSummary(s, r)).toMatch(/^5 par sparrar · .* mm · kapas 27° \/ 27° · nock 45x145$/)
   })
 
   it('sadeltak without a ridge board: the rafters meet in the middle', () => {
@@ -97,5 +102,27 @@ describe('tak (owner 2026-12-13)', () => {
     const s = defaultRoof('t', roofBase([near, far])!)
     expect(buildRoof({ ...s, pitch: 70 }, ids).problem).toMatch(/3–60/)
     expect(buildRoof({ ...s, profileId: 'plywood-12' }, ids).problem).toBeDefined()
+  })
+
+  it('the ridge board matches the plumb cut at any pitch', () => {
+    for (const pitch of [5, 15, 27, 35, 45, 55]) {
+      const s = { ...defaultRoof('t', roofBase([near, far])!), pitch }
+      const r = buildRoof(s, ids)
+      const ridge = r.parts.find((p) => p.name === 'Nockbräda')!
+      const rb = toAxisBox(partBox(ridge))
+      const rafter = r.parts.find((p) => p.name === 'Sparre 1a')!
+      const [, , w] = partSize(rafter)
+      const top = world(rafter, [rafter.length, 0, w])
+      const low = world(rafter, [rafter.length - w * tan(pitch), 0, 0])
+      expect(top[1]).toBeCloseTo(rb.max[1], 0)
+      if (!r.ridgeShort) expect(rb.min[1]).toBeLessThanOrEqual(low[1] + 0.5)
+      // The plumb face lies against the ridge board's side
+      expect(Math.abs(top[2] - 1000)).toBeCloseTo(22.5, 0)
+      expect(Math.abs(low[2] - 1000)).toBeCloseTo(22.5, 0)
+    }
+    // 45x120 at 60°: needs 240 mm, the widest is 220
+    const steep = buildRoof({ ...defaultRoof('t', roofBase([near, far])!), pitch: 60 }, ids)
+    expect(steep.ridgeProfileId).toBe('konstruktion-45x220')
+    expect(steep.ridgeShort).toBe(20)
   })
 })

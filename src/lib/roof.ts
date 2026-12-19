@@ -14,7 +14,7 @@
  * the ridge. No bird's mouth (fågelmun) yet: the rafter rests on the edge.
  */
 import { Vector3 } from 'three'
-import { getProfile } from './catalog'
+import { PROFILES, getProfile } from './catalog'
 import { partBox, splitTilt, toAxisBox } from './geometry'
 import type { Part, Vec3 } from './types'
 
@@ -56,7 +56,26 @@ export interface RoofResult {
   rafterLength: number
   /** Pulpettak: how much the high wall's top is under (+) or over (−) the rafters there */
   highGap: number | null
+  /** Sadeltak with a ridge board: its profile, deep enough for the rafters' plumb cut */
+  ridgeProfileId?: string
+  /** The ridge board is less deep than the plumb cut (no deeper board in the catalog) */
+  ridgeShort?: number
   problem?: string
+}
+
+/**
+ * The ridge board: same sort and thickness as the rafters, the smallest
+ * width that covers the rafters' plumb cut at the ridge (w / cos pitch), so
+ * the cut lies against it at any pitch. The widest one if none is deep
+ * enough.
+ */
+export function ridgeProfile(profileId: string, pitch: number): { id: string; short: number } {
+  const prof = getProfile(profileId)
+  const need = prof.width / Math.cos(rad(pitch))
+  const same = PROFILES.filter((p) => p.kind === 'board' && p.category === prof.category && p.thickness === prof.thickness && p.width >= prof.width).sort((a, b) => a.width - b.width)
+  const fit = same.find((p) => p.width >= need - 0.5)
+  const pick = fit ?? same[same.length - 1] ?? prof
+  return { id: pick.id, short: fit ? 0 : Math.round(need - pick.width) }
 }
 
 const rad = (d: number) => (d * Math.PI) / 180
@@ -191,6 +210,8 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
   const parts: Part[] = []
   let rafterLength = 0
   let highGap: number | null = null
+  let ridgeProfileId: string | undefined
+  let ridgeShort: number | undefined
   if (s.type === 'sadel') {
     const y = Math.max(top0, top1)
     const hHead = span / 2 - (s.ridge ? t / 2 : 0)
@@ -202,13 +223,17 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
     }
     if (s.ridge) {
       // Standing on edge between the pairs, its top level with the rafters' tops
+      // and deep enough that the whole plumb cut lies against it
+      const rp = ridgeProfile(s.profileId, s.pitch)
+      ridgeProfileId = rp.id
+      ridgeShort = rp.short
       const topY = y + hHead * Math.tan(th) + w / Math.cos(th)
       const c = (e0 + e1) / 2
       const min = [0, 0, 0] as Vec3
       min[R] = r0
       min[R === 0 ? 2 : 0] = c - t / 2
-      min[1] = topY - w
-      parts.push(placed({ id: ids(), name: 'Nockbräda', profileId: s.profileId, length: Math.round(along * 10) / 10, roof: s }, R, min))
+      min[1] = topY - getProfile(rp.id).width
+      parts.push(placed({ id: ids(), name: 'Nockbräda', profileId: rp.id, length: Math.round(along * 10) / 10, roof: s }, R, min))
     }
   } else {
     const low = s.highFar ? top0 : top1
@@ -223,7 +248,7 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
     // The rafters' underside over the high wall's inner edge, against that wall's top
     highGap = Math.round(low + pulpetRun(s, s.highFar) * Math.tan(th) - high)
   }
-  return { parts, count, rafterLength, highGap }
+  return { parts, count, rafterLength, highGap, ridgeProfileId, ridgeShort }
 }
 
 /** An axis-aligned board along axis R, standing on edge (width up), with its box min at `min` */
@@ -240,5 +265,6 @@ function placed(p: Omit<Part, 'position' | 'rotation'>, R: 0 | 2, min: Vec3): Pa
 export function roofSummary(s: RoofSettings, r: RoofResult): string {
   const mm = Math.round(r.rafterLength).toLocaleString('sv-SE')
   const n = s.type === 'sadel' ? `${r.count} par sparrar` : `${r.count} sparrar`
-  return `${n} · ${mm} mm · kapas ${s.pitch}° / ${s.pitch}°`
+  const ridge = r.ridgeProfileId ? ` · nock ${getProfile(r.ridgeProfileId).name}` : ''
+  return `${n} · ${mm} mm · kapas ${s.pitch}° / ${s.pitch}°${ridge}`
 }

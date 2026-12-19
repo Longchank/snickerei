@@ -2195,6 +2195,11 @@ function RoofBar() {
             )}
           </p>
         )}
+        {!!r.ridgeShort && (
+          <p className="bar-hint small warn-text">
+            ⚠ Sparrarnas snitt vid nocken är {r.ridgeShort} mm högre än den bredaste nockbrädan — välj en flackare lutning eller smalare sparrar
+          </p>
+        )}
         {re.problem && <p className="bar-hint small warn-text">⚠ {re.problem}</p>}
       </div>
     </div>
