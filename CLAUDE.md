@@ -997,6 +997,17 @@ comments in English).
   början (längs undersidan)"): `isCutAway` (so no clash with the plate),
   `cutters` (CSG), `describeCuts`, mirrored in `mirrorPart`. Summary
   "… kapas 27° / 27° · fågelmun · nock 45x145".
+  **Vågrätt snitt** (owner 2026-12-19: "kapa sparrarna horisontellt,
+  rakt av där dom möter regeln" — a bird's mouth is a bad idea at steep
+  pitches): `RoofSettings.foot = 'level'` (undefined = fågelmun); chips
+  "Fågelmun / Vågrätt snitt" in the bar and a "vågrätt snitt" link in the
+  `mouthDeep` warning. The foot is one level cut (`ends[0]` = face
+  −(90 − pitch), top corner the long point) lying flat on the wall's top
+  from its outer edge inward (w / sin pitch long; `levelSeat`), no takfot,
+  no cutout; the underside sits w / cos pitch below the wall top at the
+  edge (`footDrop`). Sadel hides Takfot; pulpet keeps it for the high side
+  ("Takfot (höga sidan)"), and `pulpetFit`/`pitchFromWalls` use the level
+  foot's height. Summary "kapas vågrätt / 45°".
   Every roof part carries `part.roof` (settings, `roof.id` = its group
   "Tak"); `applyRoof(patch)` rebuilds all of them (first change from a
   reopened bar = one undo step, later ones replace it, like FrameBar);
