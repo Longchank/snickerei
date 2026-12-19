@@ -46,8 +46,8 @@ describe('tak (owner 2026-12-13)', () => {
       // Tail long point: 200 mm out from the wall, on the underside
       const tail = world(p, [0, 0, 0])
       expect(Math.abs(tail[2] - 1000)).toBeCloseTo(1200, 0)
-      // Lowered by the bird's mouth: an 88 mm seat (a third of 120 deep) at 27°
-      expect(tail[1]).toBeCloseTo(1800 - 88 * tan(27) - 200 * tan(27), 0)
+      // Lowered by the bird's mouth: a seat over the plate's whole 95 mm top
+      expect(tail[1]).toBeCloseTo(1800 - 95 * tan(27) - 200 * tan(27), 0)
       // Head long point: on top, against the ridge board's side, level with its top
       const head = world(p, [p.length, 0, w])
       expect(Math.abs(head[2] - 1000)).toBeCloseTo(22.5, 0)
@@ -133,7 +133,9 @@ describe('tak (owner 2026-12-13)', () => {
     for (const overhang of [200, 0]) {
       const s = { ...defaultRoof('t', roofBase([near, far])!), overhang }
       const r = buildRoof(s, ids)
-      expect(r.seat).toBe(88)
+      expect(r.seat).toBe(95)
+      // 95 · sin 27° = 43 mm of the 120: more than a third, so the bar warns
+      expect(r.mouthDeep).toBe(43)
       for (const p of r.parts.filter((q) => q.name.startsWith('Sparre'))) {
         const [m] = p.cutouts!
         // The corner of the cut: in line with the wall's outside, on the plate's top
@@ -142,12 +144,32 @@ describe('tak (owner 2026-12-13)', () => {
         expect(Math.min(Math.abs(c[2]), Math.abs(c[2] - 2000))).toBeCloseTo(0, 0)
         // The rafter rests on the plate, not in it
         expect(overlapsOf(p, [near, far])).toEqual([])
-        expect(m.label).toBe(`Fågelmun 45 mm lodrätt × 88 mm vågrätt, ${overhang ? 224 : 0} mm från början (längs undersidan)`)
+        expect(m.label).toBe(`Fågelmun 48 mm lodrätt × 95 mm vågrätt, ${overhang ? 224 : 0} mm från början (längs undersidan)`)
       }
       // Without an overhang the plumb end is the bird's mouth's plumb cut
       if (!overhang) {
         const p = r.parts[0]
         expect(Math.abs(world(p, [0, 0, 0])[2])).toBeCloseTo(0, 0)
+      }
+    }
+  })
+
+  it('the bird’s mouth covers the whole top of four 45×45 posts, even with 45×45 rafters', () => {
+    const post = (id: string, x: number, z: number): Part => ({ id, name: id, profileId: 'konstruktion-45x45', length: 1800, position: [x, 0, z], rotation: [0, 0, 1] })
+    const posts = [post('a', 0, 0), post('b', 1155, 0), post('c', 0, 755), post('d', 1155, 755)]
+    for (const profileId of ['konstruktion-45x120', 'konstruktion-45x45']) {
+      const s = { ...defaultRoof('t', roofBase(posts)!), profileId }
+      const r = buildRoof(s, ids)
+      expect(r.seat).toBe(45)
+      for (const p of r.parts.filter((q) => q.name.startsWith('Sparre'))) {
+        const pts = p.cutouts![0].points
+        // Corner over the post's outer face, seat end over its inner face, both on its top
+        const c = world(p, [pts[0][0], 0, pts[0][1]])
+        const seatEnd = world(p, [pts[0][0] + (pts[0][1] / Math.sin((27 * Math.PI) / 180)) * Math.cos((27 * Math.PI) / 180), 0, 0])
+        expect(c[1]).toBeCloseTo(1800, 0)
+        expect(seatEnd[1]).toBeCloseTo(1800, 0)
+        expect(Math.abs(seatEnd[2] - c[2])).toBeCloseTo(45, 0)
+        expect(overlapsOf(p, posts)).toEqual([])
       }
     }
   })

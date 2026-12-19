@@ -982,15 +982,18 @@ comments in English).
   **Fågelmun** (owner 2026-12-19: "kör A, även med takfot, det blir mera
   stabilt"): every rafter sits on its wall with a bird's mouth — plumb
   cut in line with the wall's outside, level seat on its top;
-  `seatLength` = min(wall depth from `base.inner`, a third of the rafter
-  deep: w / 3 / sin pitch), sadel uses the shallower side for both. The
+  `seatLength` = the wall's whole depth from `base.inner` (owner report
+  2026-12-19: on 45×45 posts it only covered part of the top — it was
+  capped at a third of the rafter), capped only at half the rafter (w / 2
+  / sin pitch); past a third the bar warns (`mouthDeep`, "Fågelmunnen skär
+  bort 43 av sparrens 120 mm …"); sadel uses the shallower side for both. The
   rafter is lowered by seat · tan pitch (so the roof sits lower). With
   takfot 0 the tail's plumb cut is the mouth's plumb cut. Pulpet: low wall
   seat; `pitchFromWalls` = the steepest whole degree whose rafters still
   reach the high wall (`pulpetFit`), which then gets a small mouth too
-  (`highDeep` warning if that would cut over a third). Stored as
+  (`highDeep` warning if that would cut over half). Stored as
   `part.cutouts` (`Cutout` = local x/z polygon through the thickness, with
-  a cut-list `label` "Fågelmun 45 mm lodrätt × 88 mm vågrätt, 224 mm från
+  a cut-list `label` "Fågelmun 48 mm lodrätt × 95 mm vågrätt, 224 mm från
   början (längs undersidan)"): `isCutAway` (so no clash with the plate),
   `cutters` (CSG), `describeCuts`, mirrored in `mirrorPart`. Summary
   "… kapas 27° / 27° · fågelmun · nock 45x145".

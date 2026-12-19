@@ -2195,6 +2195,11 @@ function RoofBar() {
             )}
           </p>
         )}
+        {!!r.mouthDeep && (
+          <p className="bar-hint small warn-text">
+            ⚠ Fågelmunnen skär bort {r.mouthDeep} av sparrens {getProfile(s.profileId).width} mm — välj högre sparrar eller flackare lutning
+          </p>
+        )}
         {!!r.ridgeShort && (
           <p className="bar-hint small warn-text">
             ⚠ Sparrarnas snitt vid nocken är {r.ridgeShort} mm högre än den bredaste nockbrädan — välj en flackare lutning eller smalare sparrar

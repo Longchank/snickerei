@@ -65,6 +65,8 @@ export interface RoofResult {
   highDeep?: boolean
   /** The bird's mouth seat on the (low) wall, horizontal mm (0 = none) */
   seat?: number
+  /** The bird's mouth cuts more than a third of the rafter away: how deep (mm, square to the rafter) */
+  mouthDeep?: number
   /** Sadeltak with a ridge board: its profile, deep enough for the rafters' plumb cut */
   ridgeProfileId?: string
   /** The ridge board is less deep than the plumb cut (no deeper board in the catalog) */
@@ -143,13 +145,17 @@ function wallDepths(s: RoofSettings): [number, number] {
 }
 
 /**
- * The bird's mouth seat: as long as the wall is deep, but cut no more than
- * a third of the rafter's depth into it. Horizontal mm (0 = none).
+ * The bird's mouth seat: over the wall's whole top (owner 2026-12-19: "over
+ * the whole surface", e.g. a 45×45 post), never cutting more than half the
+ * rafter's depth. Horizontal mm (0 = none). Past a third the bar warns.
  */
 export function seatLength(wallDepth: number, rafterWidth: number, pitch: number): number {
-  const most = rafterWidth / 3 / Math.sin(rad(pitch))
+  const most = rafterWidth / 2 / Math.sin(rad(pitch))
   return Math.max(0, Math.round(Math.min(wallDepth, most)))
 }
+
+/** How deep a bird's mouth with this seat cuts into the rafter, square to it (mm) */
+export const mouthCut = (seat: number, pitch: number) => Math.round(seat * Math.sin(rad(pitch)))
 
 /** Pulpettak: the low wall's seat and how far the rafters' underside clears the high wall's inner top edge (− = into it) */
 function pulpetFit(s: RoofSettings, pitch: number, highFar: boolean): { seat: number; gap: number } {
@@ -318,7 +324,7 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
     seat = fit.seat
     const drop = seat * Math.tan(th)
     // Into the high wall: a bird's mouth there too, unless that would cut too deep
-    highDeep = fit.gap < -0.5 && -fit.gap * Math.cos(th) > w / 3
+    highDeep = fit.gap < -0.5 && -fit.gap * Math.cos(th) > w / 2
     const mouths = [{ at: 0, drop }, ...(fit.gap < -0.5 && !highDeep ? [{ at: pulpetRun(s, s.highFar), drop: -fit.gap }] : [])]
     for (let k = 0; k < count; k++) {
       const p = rafter(s, ids(), `Sparre ${k + 1}`, at(k), edge, low - drop, sgn, -s.overhang, span + s.overhang, mouths)
@@ -328,7 +334,9 @@ export function buildRoof(s: RoofSettings, ids: () => string): RoofResult {
     // The rafters' underside over the high wall's inner edge, against that wall's top
     highGap = Math.round(fit.gap)
   }
-  return { parts, count, rafterLength, highGap, highDeep, seat, ridgeProfileId, ridgeShort }
+  const cut = mouthCut(seat, s.pitch)
+  const mouthDeep = cut > w / 3 + 0.5 ? cut : undefined
+  return { parts, count, rafterLength, highGap, highDeep, seat, mouthDeep, ridgeProfileId, ridgeShort }
 }
 
 /** An axis-aligned board along axis R, standing on edge (width up), with its box min at `min` */
